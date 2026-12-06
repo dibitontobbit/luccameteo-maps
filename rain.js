@@ -8,7 +8,7 @@ window.createRainOverlay=function(map,status){
  const rgb=colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
  const legend=document.createElement('div');
  Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333ed',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none',maxWidth:'95%'});
- function updateLegend(g){legend.innerHTML='<strong>Precipitazioni '+(g.source==='Météo-France AROME HD'?'AROME HD':'ECMWF')+' · mm / '+(g.accHours||(g.units==='mm/1h'?1:3))+' ore</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+levels.map((n,i)=>'<span style="border-top:5px solid '+colors[i]+';padding-top:2px">'+n+(i===levels.length-1?'+':'')+'</span>').join('')+'</div>';}
+ function updateLegend(g){legend.innerHTML='<strong>Precipitazioni '+(g.source==='ItaliaMeteo ICON-2I'?'ICON-2I':g.source==='Météo-France AROME HD'?'AROME HD':'ECMWF')+' · mm / '+(g.accHours||(g.units==='mm/1h'?1:3))+' ore</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+levels.map((n,i)=>'<span style="border-top:5px solid '+colors[i]+';padding-top:2px">'+n+(i===levels.length-1?'+':'')+'</span>').join('')+'</div>';}
  map.getContainer().appendChild(legend);
  function sample(lon,lat,field='values'){
    const g=grid,x=(lon-g.west)/g.dx,y=(g.north-lat)/g.dy;
