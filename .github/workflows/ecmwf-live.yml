@@ -1,0 +1,82 @@
+name: ECMWF live snapshot
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ecmwf-live.yml'
+  schedule:
+    - cron: '15 8,20 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: ecmwf-live
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install ecmwf-opendata eccodes numpy
+      - name: Acquire and validate
+        run: |
+          set -e
+          for p in forecast atmosphere thermal gust wind rain; do python -u "scripts/fetch_$p.py"; done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data=[json.loads(Path("data/"+p+".json").read_text()) for p in ("forecast","atmosphere","thermal","gust")]
+          assert len({d["run"] for d in data})==1, "Forecast runs differ"
+          assert all(len(d["frames"])==41 and d["frames"][-1]["step"]==120 for d in data)
+          assert all(d[k]==data[0][k] for d in data for k in ("nx","ny","west","north","dx","dy")), "Grids differ"
+          print("ECMWF coherent",data[0]["run"],flush=True)
+          PY
+      - name: Publish isolated snapshot only after validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=ecmwf-live
+          old=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          if [ -n "$old" ]; then
+            git fetch --no-tags --depth=1 origin "refs/heads/$branch"
+            git show FETCH_HEAD:latest.json > /tmp/ecmwf-previous.json
+            python - <<'PY' > /tmp/ecmwf-decision
+          import json
+          from datetime import datetime
+          from pathlib import Path
+          prev=json.loads(Path("/tmp/ecmwf-previous.json").read_text())
+          cur=json.loads(Path("data/forecast.json").read_text())
+          print("skip" if datetime.fromisoformat(cur["run"])<=datetime.fromisoformat(prev["run"]) else "publish")
+          PY
+            if [ "$(cat /tmp/ecmwf-decision)" = skip ]; then echo "Unchanged or older ECMWF emission"; exit 0; fi
+          fi
+          stage=$(mktemp -d)
+          mkdir -p "$stage/data"
+          for d in forecast atmosphere thermal gust wind rain; do cp "data/$d.json" "$stage/data/"; done
+          git -C "$stage" init -q
+          git -C "$stage" config user.name "github-actions[bot]"
+          git -C "$stage" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$stage" add data
+          git -C "$stage" commit -qm "Validated ECMWF forecast snapshot"
+          snapshot=$(git -C "$stage" rev-parse HEAD)
+          SNAPSHOT="$snapshot" STAGE="$stage" python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["STAGE"])
+          m=json.loads((p/"data/forecast.json").read_text())
+          (p/"latest.json").write_text(json.dumps({"commit":os.environ["SNAPSHOT"],"run":m["run"]}))
+          PY
+          git -C "$stage" add latest.json
+          git -C "$stage" commit -qm "Point to immutable forecast snapshot"
+          # Use the authenticated checkout configuration, not an embedded token.
+          git fetch --depth=1 origin --no-tags "refs/heads/$branch:refs/remotes/origin/$branch" || true
+          git remote set-url origin "$(git remote get-url origin)"
+          git fetch "$stage" HEAD:refs/ecmwf-publication/candidate
+          git push --force-with-lease="refs/heads/$branch:$old" origin "refs/ecmwf-publication/candidate:refs/heads/$branch"
+          echo "Published snapshot $snapshot"
