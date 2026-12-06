@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
     path=Path(tmp)/"forecast.grib2"
     for lag in (0,12,24):
         run=base-timedelta(hours=lag)
-        if old.get("run")==run.isoformat() and old.get("schema")==2:
+        if old.get("run")==run.isoformat() and old.get("schema")==3:
             print("Forecast already current",flush=True)
             raise SystemExit(0)
         for source in ("azure","google","aws","ecmwf"):
@@ -49,10 +49,6 @@ with tempfile.TemporaryDirectory() as tmp:
                 path.unlink(missing_ok=True)
                 client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps,param=["2t","2d","msl","sd"],target=str(path))
                 fields,coords=convert(path,("2t","2d","msl","sd"))
-                path.unlink(missing_ok=True)
-                client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps[1:],param=["10fg","sf"],target=str(path))
-                extra,ec=convert(path,("10fg","sf"))
-                if not np.array_equal(coords[0],ec[0]) or not np.array_equal(coords[1],ec[1]): raise ValueError("Grid mismatch")
                 x,y=coords
                 frames=[]
                 for step in steps:
@@ -62,28 +58,14 @@ with tempfile.TemporaryDirectory() as tmp:
                     rh=100*np.exp(17.625*d/(243.04+d)-17.625*t/(243.04+t))
                     if np.min(p)<800 or np.max(p)>1100: raise ValueError("Invalid pressure")
                     item=dict(step=step,valid=(run+timedelta(hours=step)).isoformat(),pressure=np.round(p,1).tolist(),humidity=np.round(np.clip(rh,0,100)).astype(int).tolist(),snow_ground=np.round(np.maximum(fields[("sd",step)][0],0)*1000,1).tolist())
-                    if step:
-                        gust,start=extra[("10fg",step)]
-                        if not 0<=start<step: raise ValueError(f"Unexpected gust interval {start}-{step}")
-                        item["gust_interval_start"]=(run+timedelta(hours=start)).isoformat()
-                        snow,start=extra[("sf",step)]
-                        if start==0 and step>3:
-                            prev,ps=extra[("sf",step-3)]
-                            if ps!=0: raise ValueError("Snow accumulation mismatch")
-                            snow=snow-prev
-                        elif start not in (0,step-3): raise ValueError("Unexpected snow interval")
-                        if np.min(snow)<-0.001 or np.min(gust)<-0.1 or np.max(gust)>150: raise ValueError("Invalid snow/gust")
-                        item["snow"]=np.round(np.maximum(snow,0)*1000,2).tolist()
-                        item["gust"]=np.round(np.maximum(gust,0)*3.6,1).tolist()
-                        item["interval_start"]=(run+timedelta(hours=step-3)).isoformat()
                     frames.append(item)
-                data=dict(schema=2,source="ECMWF IFS Open Data",license="CC BY 4.0",run=run.isoformat(),west=float(x[0]),north=float(y[0]),dx=float(x[1]-x[0]),dy=float(y[0]-y[1]),nx=len(x),ny=len(y),frames=frames)
+                data=dict(schema=3,source="ECMWF IFS Open Data",license="CC BY 4.0",run=run.isoformat(),west=float(x[0]),north=float(y[0]),dx=float(x[1]-x[0]),dy=float(y[0]-y[1]),nx=len(x),ny=len(y),frames=frames)
                 out.parent.mkdir(exist_ok=True)
                 temp=out.with_suffix(".tmp");temp.write_text(json.dumps(data,separators=(",",":"),allow_nan=False));os.replace(temp,out)
                 print(f"Published {len(frames)} frames, {out.stat().st_size} bytes",flush=True)
                 raise SystemExit(0)
             except Exception as e:
                 print(f"Failed {source}: {e}",flush=True)
-                if isinstance(e, ValueError): raise
+                if isinstance(e, (ValueError, KeyError)): raise
                 path.unlink(missing_ok=True)
     raise RuntimeError("No complete forecast; previous bundle retained")
