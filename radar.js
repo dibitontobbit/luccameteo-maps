@@ -13,7 +13,7 @@ window.createRadarOverlay=function(map,status){
  map.addSource(id,{type:'image',url:base+d.file,coordinates:d.coordinates});
  const before=map.getStyle().layers.find(l=>l.id.startsWith('lucca-border-')||l.id==='lucca-coast'||l.type==='symbol')?.id;
  map.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':.85,'raster-fade-duration':0,'raster-resampling':'nearest'}},before);
- legend=document.createElement('div');legend.style.cssText='position:absolute;bottom:25px;left:8px;max-width:90%;background:rgba(255,255,255,.92);color:#18323a;padding:8px;border-radius:6px;z-index:2;font:12px system-ui;pointer-events:none';
+ legend=document.createElement('div');legend.className='map-legend';legend.style.cssText='position:absolute;bottom:25px;left:8px;max-width:90%;background:rgba(255,255,255,.92);color:#18323a;padding:8px;border-radius:6px;z-index:2;font:12px system-ui;pointer-events:none';
  const title=document.createElement('strong');title.textContent=d.label+' · '+d.unit;legend.append(title);
  const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-top:5px';
  d.levels.forEach((v,i)=>{const a=document.createElement('span');a.style.borderTop='5px solid '+d.colors[i];a.textContent=String(v);row.append(a)});legend.append(row);map.getContainer().append(legend);
