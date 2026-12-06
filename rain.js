@@ -38,11 +38,12 @@ window.createRainOverlay=function(map,status){
  }
  function hide(){if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');}
  function stop(){epoch++;active=false;hide();legend.style.display='none';}
- async function start(){
+ async function start(supplied=null){
    stop();const token=epoch;status.textContent='Caricamento precipitazioni ECMWF…';
    try{
-     const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/rain.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);
-     const g=await r.json();if(g.units!=='mm/3h'||g.nx*g.ny!==g.values.length)throw Error('Grid invalid');
+     let g=supplied;
+     if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/rain.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
+     if(g.units!=='mm/3h'||g.nx*g.ny!==g.values.length)throw Error('Grid invalid');
      if(token!==epoch)return;
      if(!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
      grid=g;active=true;paint();legend.style.display='block';
