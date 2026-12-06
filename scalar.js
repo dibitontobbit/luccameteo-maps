@@ -10,7 +10,7 @@ window.createScalarOverlay=function(map,status){
  'Temperature':{key:'temperature',unit:'°C',name:'Temperatura a 2 m',levels:[-30,-20,-10,0,10,20,30,40,50],colors:['#6428a4','#3648c3','#399be9','#63d7d4','#83cb59','#e7d34e','#f39a35','#dc4435','#a52368'],opacity:.55},
  'Nuvolosità':{key:'cloud',unit:'%',name:'Copertura nuvolosa totale',levels:[0,20,40,60,80,100],colors:['#65788c','#8294a5','#a1b0bd','#c3cdd5','#e2e8ec','#ffffff'],opacity:.83}
  };
- const legend=document.createElement('div');Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333ed',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none',maxWidth:'95%'});map.getContainer().appendChild(legend);
+ const legend=document.createElement('div');legend.className='map-legend';Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333ed',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none',maxWidth:'95%'});map.getContainer().appendChild(legend);
  function sample(lon,lat){
    const g=grid,x=(lon-g.west)/g.dx,y=(g.north-lat)/g.dy;
    if(x<0||y<0||x>=g.nx-1||y>=g.ny-1)return null;
