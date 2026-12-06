@@ -38,10 +38,10 @@ window.createRainOverlay=function(map,status){
    const w=Math.round(W*ratio),h=Math.round(H*ratio);
    if(symbols.width!==w)symbols.width=w;if(symbols.height!==h)symbols.height=h;
    sc.setTransform(ratio,0,0,ratio,0,0);sc.clearRect(0,0,W,H);sc.lineCap='round';sc.lineJoin='round';
-   if(grid.snowfall){
+   if(grid.snowfall||grid.persistentSnow){
      const spacing=31;
      for(let y=spacing/2;y<H;y+=spacing)for(let x=spacing/2;x<W;x+=spacing){
-       const p=map.unproject([x,y]),total=sample(p.lng,p.lat),snow=sample(p.lng,p.lat,'snowfall');
+       const p=map.unproject([x,y]);if(grid.accHours){const snow=sample(p.lng,p.lat,'persistentSnow');if(snow!==null&&snow>=.1)flake(x,y,5.5);continue;}const total=sample(p.lng,p.lat),snow=sample(p.lng,p.lat,'snowfall');
        if(total===null||snow===null||total<0.1||snow/total<0.2)continue;
        if(snow/total>=0.8){flake(x,y,5.5);}
        else{drop(x-4.5,y,4);flake(x+4.5,y,4.5);}
@@ -95,12 +95,12 @@ window.createRainOverlay=function(map,status){
      if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/rain.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
      if((g.units!=='mm/3h'&&g.units!=='mm/acc')||g.nx*g.ny!==g.values.length)throw Error('Grid invalid');
      if(token!==epoch)return;
-     if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
+     if(!map.getLayer('lucca-hillshade')){await new Promise(resolve=>map.once('load',resolve));if(token!==epoch)return;}
      grid=g;levels=g.accHours?accLevels:shortLevels;active=true;paint();updateLegend(g);legend.style.display='block';
-     let key=legend.querySelector('.phase-key');if(!key){key=document.createElement('div');key.className='phase-key';key.style.marginTop='5px';legend.appendChild(key);}key.textContent=g.accHours?'Pioggia cumulata: componente nevosa esclusa':g.snowfall?'Scala colori: pioggia · rosa 💧❄ mista · lilla ❄ neve prevalente':'Tipo di precipitazione non disponibile';
+     let key=legend.querySelector('.phase-key');if(!key){key=document.createElement('div');key.className='phase-key';key.style.marginTop='5px';legend.appendChild(key);}key.textContent=g.accHours?'Colori: pioggia liquida · ❄ neve prevalente in tutti gli intervalli piovosi':g.snowfall?'Scala colori: pioggia · rosa 💧❄ mista · lilla ❄ neve prevalente':'Tipo di precipitazione non disponibile';
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
      status.textContent='ECMWF IFS · '+(g.accHours?'pioggia cumulata '+g.accHours+' h':'precipitazione modellistica accumulata')+' · '+fmt(g.interval_start)+' – '+fmt(g.valid)+' (ora italiana) · NON radar · CC BY 4.0'+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
-   }catch(e){if(token===epoch){active=false;hide();status.textContent='Dati precipitazioni ECMWF non ancora disponibili.';}console.warn(e);}
+   }catch(e){if(token===epoch){active=false;hide();legend.style.display='none';status.textContent='Dati precipitazioni ECMWF non ancora disponibili.';}console.warn(e);}
  }
  map.on('moveend',paint);map.on('resize',paint);
  return {start,stop};
