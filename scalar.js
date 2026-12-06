@@ -6,7 +6,7 @@ window.createScalarOverlay=function(map,status){
  'Pressione':{key:'pressure',unit:'hPa',name:'Pressione al livello del mare',levels:[960,980,990,1000,1010,1020,1030,1040,1060],colors:['#7026aa','#454ac4','#3987c8','#49b8bd','#75c57b','#e2d457','#ed9c42','#df5350','#a52e70'],opacity:.45},
  'Umidità':{key:'humidity',unit:'%',name:'Umidità relativa a 2 m',levels:[0,20,40,60,80,100],colors:['#c37837','#d9ad54','#c5ce71','#65bd9b','#358fc9','#6456c6'],opacity:.55},
  'Raffiche':{key:'gust',unit:'km/h',name:'Raffica massima nei 3 h precedenti',levels:[0,20,40,60,80,100,130],colors:['#2869a3','#23a994','#9dc94b','#f4bd38','#f06436','#d54075','#a32fbd'],opacity:.50},
- 'Neve':{key:'snow',unit:'mm eq. acqua / 3 h',name:'Nevicata prevista (equivalente in acqua)',levels:[0.1,0.5,1,2.5,5,10,20],colors:['#a7dfff','#6db6f5','#777de8','#ab71e6','#de77dd','#f0b5eb','#ffffff'],opacity:.82},
+ 'Neve al suolo':{key:'snow_ground',unit:'mm eq. acqua',name:'Neve al suolo (equivalente in acqua)',levels:[1,10,25,50,100,200,500],colors:['#a7dfff','#6db6f5','#777de8','#ab71e6','#de77dd','#f0b5eb','#ffffff'],opacity:.82},
  'Temperature':{key:'temperature',unit:'°C',name:'Temperatura a 2 m',levels:[-30,-20,-10,0,10,20,30,40,50],colors:['#6428a4','#3648c3','#399be9','#63d7d4','#83cb59','#e7d34e','#f39a35','#dc4435','#a52368'],opacity:.55},
  'Nuvolosità':{key:'cloud',unit:'%',name:'Copertura nuvolosa totale',levels:[0,20,40,60,80,100],colors:['#65788c','#8294a5','#a1b0bd','#c3cdd5','#e2e8ec','#ffffff'],opacity:.83}
  };
@@ -24,7 +24,7 @@ window.createScalarOverlay=function(map,status){
    const img=ctx.createImageData(w,h),cfg=configs[kind],levels=cfg.levels,rgb=cfg.colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
    const xs=Array.from({length:w},(_,i)=>map.unproject([(i+.5)*W/w,0]).lng),ys=Array.from({length:h},(_,j)=>map.unproject([0,(j+.5)*H/h]).lat);
    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-     const v=sample(xs[i],ys[j]);if(v===null||(kind==='Neve'&&v<0.1))continue;
+     const v=sample(xs[i],ys[j]);if(v===null||(kind==='Neve al suolo'&&v<1))continue;
      let a=0;while(a<levels.length-1&&v>=levels[a+1])a++;
      const b=Math.min(a+1,levels.length-1),t=b===a?0:Math.max(0,Math.min(1,(v-levels[a])/(levels[b]-levels[a]))),k=(j*w+i)*4;
      for(let q=0;q<3;q++)img.data[k+q]=Math.round(rgb[a][q]*(1-t)+rgb[b][q]*t);
@@ -49,7 +49,7 @@ window.createScalarOverlay=function(map,status){
      kind=k;grid=g;active=true;paint();
      legend.innerHTML='<strong>'+cfg.name+' · '+cfg.unit+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v+'</span>').join('')+'</div>';legend.style.display='block';
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
-     status.textContent='ECMWF IFS · '+cfg.name+' · '+(g.interval_start&&(kind==='Neve'||kind==='Raffiche')?fmt(g.interval_start)+' – ':'validità ')+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · CC BY 4.0';
+     status.textContent='ECMWF IFS · '+cfg.name+' · '+(g.interval_start&&kind==='Raffiche'?fmt(g.interval_start)+' – ':'validità ')+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · CC BY 4.0';
    }catch(e){if(token===epoch){stop();status.textContent='Dati '+k+' non disponibili.';}console.warn(e);}
  }
  map.on('moveend',paint);map.on('resize',paint);return {start,stop};
