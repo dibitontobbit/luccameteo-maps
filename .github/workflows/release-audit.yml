@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/release-audit.yml'
       - 'scripts/browser-audit.mjs'
+      - 'index.html'
+      - 'timeline.js'
+      - 'wind.js'
+      - 'rain.js'
 permissions:
   contents: read
 jobs:
