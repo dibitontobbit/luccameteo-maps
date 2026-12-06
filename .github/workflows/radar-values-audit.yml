@@ -1,0 +1,16 @@
+name: Radar source values audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/radar-values-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests rasterio numpy
+      - run: python -u scripts/audit_radar_values.py
