@@ -1,6 +1,7 @@
 // ECMWF three-hour precipitation, geographically aligned below borders and labels.
 window.createRainOverlay=function(map,status){
  const id='lucca-rain-field',canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ const symbols=document.createElement('canvas'),sc=symbols.getContext('2d'),symbolId='lucca-rain-symbols';
  let active=false,grid=null,epoch=0;
  const levels=[0.1,0.5,1,2.5,5,10,20,40],colors=['#86cfff','#348fee','#20c7b5','#52ce5d','#eed34e','#ff922f','#ef4040','#b54bea'];
  const rgb=colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
@@ -13,6 +14,44 @@ window.createRainOverlay=function(map,status){
    if(x<0||y<0||x>=g.nx-1||y>=g.ny-1)return null;
    const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=j*g.nx+i,f=g[field];if(!f)return null;
    return (f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+g.nx]*(1-a)+f[k+g.nx+1]*a)*b;
+ }
+ function flake(x,y,r){
+   sc.beginPath();
+   for(let a=0;a<6;a++){
+     const t=a*Math.PI/3,dx=Math.cos(t),dy=Math.sin(t);
+     sc.moveTo(x,y);sc.lineTo(x+r*dx,y+r*dy);
+     for(const side of [-1,1]){
+       const u=t+Math.PI+side*Math.PI/4;
+       sc.moveTo(x+r*.70*dx,y+r*.70*dy);
+       sc.lineTo(x+r*.70*dx+r*.34*Math.cos(u),y+r*.70*dy+r*.34*Math.sin(u));
+     }
+   }
+   sc.strokeStyle='#403052';sc.lineWidth=2.6;sc.stroke();sc.strokeStyle='#ffffff';sc.lineWidth=1.15;sc.stroke();
+ }
+ function drop(x,y,r){
+   sc.beginPath();sc.moveTo(x,y-r);sc.bezierCurveTo(x-r*.35,y-r*.2,x-r*.85,y+r*.2,x-r*.72,y+r*.55);sc.bezierCurveTo(x-r*.45,y+r*1.12,x+r*.45,y+r*1.12,x+r*.72,y+r*.55);sc.bezierCurveTo(x+r*.85,y+r*.2,x+r*.35,y-r*.2,x,y-r);sc.closePath();
+   sc.fillStyle='#b9eaff';sc.fill();sc.strokeStyle='#403052';sc.lineWidth=1.15;sc.stroke();
+ }
+ function paintSymbols(W,H,coordinates){
+   const ratio=Math.min(2,window.devicePixelRatio||1);
+   const w=Math.round(W*ratio),h=Math.round(H*ratio);
+   if(symbols.width!==w)symbols.width=w;if(symbols.height!==h)symbols.height=h;
+   sc.setTransform(ratio,0,0,ratio,0,0);sc.clearRect(0,0,W,H);sc.lineCap='round';sc.lineJoin='round';
+   if(grid.snowfall){
+     const spacing=31;
+     for(let y=spacing/2;y<H;y+=spacing)for(let x=spacing/2;x<W;x+=spacing){
+       const p=map.unproject([x,y]),total=sample(p.lng,p.lat),snow=sample(p.lng,p.lat,'snowfall');
+       if(total===null||snow===null||total<0.1||snow/total<0.2)continue;
+       if(snow/total>=0.8){flake(x,y,5.5);}
+       else{drop(x-4.5,y,4);flake(x+4.5,y,4.5);}
+     }
+   }
+   if(map.getSource(symbolId)){map.getSource(symbolId).setCoordinates(coordinates);map.setLayoutProperty(symbolId,'visibility','visible');}
+   else{
+     const before=map.getStyle().layers.find(l=>l.id.startsWith('lucca-border-')||l.id==='lucca-coast'||l.type==='symbol'||(l.type==='line'&&(/boundary|admin|border/.test(l.id)||l['source-layer']==='boundary')))?.id;
+     map.addSource(symbolId,{type:'canvas',canvas:symbols,coordinates,animate:true});
+     map.addLayer({id:symbolId,type:'raster',source:symbolId,paint:{'raster-opacity':1,'raster-fade-duration':0,'raster-resampling':'linear'}},before);
+   }
  }
  function paint(){
    if(!active||!grid)return;
@@ -43,9 +82,10 @@ window.createRainOverlay=function(map,status){
      map.addSource(id,{type:'canvas',canvas,coordinates,animate:true});
      map.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':.78,'raster-fade-duration':0,'raster-resampling':'linear'}},before);
    }
+   paintSymbols(W,H,coordinates);
    map.triggerRepaint();
  }
- function hide(){if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');}
+ function hide(){for(const layer of [id,symbolId])if(map.getLayer(layer))map.setLayoutProperty(layer,'visibility','none');}
  function stop(){epoch++;active=false;hide();legend.style.display='none';}
  async function start(supplied=null){
    if(!supplied)stop();const token=++epoch;if(!active)status.textContent='Caricamento precipitazioni ECMWF…';
@@ -56,7 +96,7 @@ window.createRainOverlay=function(map,status){
      if(token!==epoch)return;
      if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
      grid=g;active=true;paint();legend.style.display='block';
-     let key=legend.querySelector('.phase-key');if(!key){key=document.createElement('div');key.className='phase-key';key.style.marginTop='5px';legend.appendChild(key);}key.textContent=g.snowfall?'Scala colori: pioggia prevalente · rosa: mista · lilla: neve prevalente':'Tipo di precipitazione non disponibile';
+     let key=legend.querySelector('.phase-key');if(!key){key=document.createElement('div');key.className='phase-key';key.style.marginTop='5px';legend.appendChild(key);}key.textContent=g.snowfall?'Scala colori: pioggia · rosa 💧❄ mista · lilla ❄ neve prevalente':'Tipo di precipitazione non disponibile';
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
      status.textContent='ECMWF IFS · precipitazione modellistica accumulata · '+fmt(g.interval_start)+' – '+fmt(g.valid)+' (ora italiana) · NON radar · CC BY 4.0'+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
    }catch(e){if(token===epoch){active=false;hide();status.textContent='Dati precipitazioni ECMWF non ancora disponibili.';}console.warn(e);}
