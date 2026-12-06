@@ -1,0 +1,52 @@
+// Persistent scalar layer, shared by temperature and cloud cover.
+window.createScalarOverlay=function(map,status){
+ const id='lucca-scalar-field',canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ let active=false,grid=null,kind=null,epoch=0;
+ const configs={
+ 'Temperature':{key:'temperature',unit:'°C',name:'Temperatura a 2 m',levels:[-30,-20,-10,0,10,20,30,40,50],colors:['#6428a4','#3648c3','#399be9','#63d7d4','#83cb59','#e7d34e','#f39a35','#dc4435','#a52368'],opacity:.55},
+ 'Nuvolosità':{key:'cloud',unit:'%',name:'Copertura nuvolosa totale',levels:[0,20,40,60,80,100],colors:['#65788c','#8294a5','#a1b0bd','#c3cdd5','#e2e8ec','#ffffff'],opacity:.83}
+ };
+ const legend=document.createElement('div');Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333ed',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none',maxWidth:'95%'});map.getContainer().appendChild(legend);
+ function sample(lon,lat){
+   const g=grid,x=(lon-g.west)/g.dx,y=(g.north-lat)/g.dy;
+   if(x<0||y<0||x>=g.nx-1||y>=g.ny-1)return null;
+   const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=j*g.nx+i,f=g[configs[kind].key];
+   return (f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+g.nx]*(1-a)+f[k+g.nx+1]*a)*b;
+ }
+ function paint(){
+   if(!active||!grid)return;
+   const c=map.getCanvas(),W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
+   const w=Math.ceil(W/4),h=Math.ceil(H/4);if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
+   const img=ctx.createImageData(w,h),cfg=configs[kind],levels=cfg.levels,rgb=cfg.colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
+   const xs=Array.from({length:w},(_,i)=>map.unproject([(i+.5)*W/w,0]).lng),ys=Array.from({length:h},(_,j)=>map.unproject([0,(j+.5)*H/h]).lat);
+   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+     const v=sample(xs[i],ys[j]);if(v===null)continue;
+     let a=0;while(a<levels.length-1&&v>=levels[a+1])a++;
+     const b=Math.min(a+1,levels.length-1),t=b===a?0:Math.max(0,Math.min(1,(v-levels[a])/(levels[b]-levels[a]))),k=(j*w+i)*4;
+     for(let q=0;q<3;q++)img.data[k+q]=Math.round(rgb[a][q]*(1-t)+rgb[b][q]*t);
+     img.data[k+3]=kind==='Nuvolosità'?Math.round(255*Math.pow(Math.max(0,Math.min(1,v/100)),1.15)):255;
+   }
+   ctx.putImageData(img,0,0);
+   const coordinates=[[0,0],[W,0],[W,H],[0,H]].map(p=>{const q=map.unproject(p);return [q.lng,q.lat];});
+   if(map.getSource(id)){map.getSource(id).setCoordinates(coordinates);map.setPaintProperty(id,'raster-opacity',cfg.opacity);map.setLayoutProperty(id,'visibility','visible');}
+   else{
+     const before=map.getStyle().layers.find(l=>l.id.startsWith('lucca-border-')||l.id==='lucca-coast'||l.type==='symbol'||(l.type==='line'&&(/boundary|admin|border/.test(l.id)||l['source-layer']==='boundary')))?.id;
+     map.addSource(id,{type:'canvas',canvas,coordinates,animate:true});
+     map.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':cfg.opacity,'raster-fade-duration':0,'raster-resampling':'linear'}},before);
+   }
+   map.triggerRepaint();
+ }
+ function stop(){epoch++;active=false;if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.style.display='none';}
+ async function start(k,g){
+   const token=++epoch;
+   try{
+     const cfg=configs[k];if(!cfg||g[cfg.key]?.length!==g.nx*g.ny)throw Error('Invalid scalar grid');
+     if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
+     kind=k;grid=g;active=true;paint();
+     legend.innerHTML='<strong>'+cfg.name+' · '+cfg.unit+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v+'</span>').join('')+'</div>';legend.style.display='block';
+     const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
+     status.textContent='ECMWF IFS · '+cfg.name+' · validità '+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · CC BY 4.0';
+   }catch(e){if(token===epoch){stop();status.textContent='Dati '+k+' non disponibili.';}console.warn(e);}
+ }
+ map.on('moveend',paint);map.on('resize',paint);return {start,stop};
+};
