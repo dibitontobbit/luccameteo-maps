@@ -3,11 +3,12 @@ window.createRainOverlay=function(map,status){
  const id='lucca-rain-field',canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  const symbols=document.createElement('canvas'),sc=symbols.getContext('2d'),symbolId='lucca-rain-symbols';
  let active=false,grid=null,epoch=0;
- const levels=[0.1,0.5,1,2.5,5,10,20,40],colors=['#86cfff','#348fee','#20c7b5','#52ce5d','#eed34e','#ff922f','#ef4040','#b54bea'];
+ const shortLevels=[0.1,0.5,1,2.5,5,10,20,40,60,80,100,150,200,300],accLevels=[0.1,5,10,25,40,60,80,100,150,200,250,300,400,500],colors=['#86cfff','#348fee','#20c7b5','#52ce5d','#eed34e','#ff922f','#ef4040','#b54bea','#8126c4','#57138e','#dc35b5','#ff8ae8','#ffc7ee','#ffffff'];
+ let levels=shortLevels;
  const rgb=colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
  const legend=document.createElement('div');
  Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333ed',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none',maxWidth:'95%'});
- legend.innerHTML='<strong>Precipitazioni ECMWF · mm / 3 ore</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+levels.map((n,i)=>'<span style="border-top:5px solid '+colors[i]+';padding-top:2px">'+n+(i===levels.length-1?'+':'')+'</span>').join('')+'</div>';
+ function updateLegend(g){legend.innerHTML='<strong>Precipitazioni ECMWF · mm / '+(g.accHours||3)+' ore</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+levels.map((n,i)=>'<span style="border-top:5px solid '+colors[i]+';padding-top:2px">'+n+(i===levels.length-1?'+':'')+'</span>').join('')+'</div>';}
  map.getContainer().appendChild(legend);
  function sample(lon,lat,field='values'){
    const g=grid,x=(lon-g.west)/g.dx,y=(g.north-lat)/g.dy;
@@ -92,13 +93,13 @@ window.createRainOverlay=function(map,status){
    try{
      let g=supplied;
      if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/rain.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
-     if(g.units!=='mm/3h'||g.nx*g.ny!==g.values.length)throw Error('Grid invalid');
+     if((g.units!=='mm/3h'&&g.units!=='mm/acc')||g.nx*g.ny!==g.values.length)throw Error('Grid invalid');
      if(token!==epoch)return;
      if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
-     grid=g;active=true;paint();legend.style.display='block';
-     let key=legend.querySelector('.phase-key');if(!key){key=document.createElement('div');key.className='phase-key';key.style.marginTop='5px';legend.appendChild(key);}key.textContent=g.snowfall?'Scala colori: pioggia · rosa 💧❄ mista · lilla ❄ neve prevalente':'Tipo di precipitazione non disponibile';
+     grid=g;levels=g.accHours?accLevels:shortLevels;active=true;paint();updateLegend(g);legend.style.display='block';
+     let key=legend.querySelector('.phase-key');if(!key){key=document.createElement('div');key.className='phase-key';key.style.marginTop='5px';legend.appendChild(key);}key.textContent=g.accHours?'Pioggia cumulata: componente nevosa esclusa':g.snowfall?'Scala colori: pioggia · rosa 💧❄ mista · lilla ❄ neve prevalente':'Tipo di precipitazione non disponibile';
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
-     status.textContent='ECMWF IFS · precipitazione modellistica accumulata · '+fmt(g.interval_start)+' – '+fmt(g.valid)+' (ora italiana) · NON radar · CC BY 4.0'+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
+     status.textContent='ECMWF IFS · '+(g.accHours?'pioggia cumulata '+g.accHours+' h':'precipitazione modellistica accumulata')+' · '+fmt(g.interval_start)+' – '+fmt(g.valid)+' (ora italiana) · NON radar · CC BY 4.0'+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
    }catch(e){if(token===epoch){active=false;hide();status.textContent='Dati precipitazioni ECMWF non ancora disponibili.';}console.warn(e);}
  }
  map.on('moveend',paint);map.on('resize',paint);
