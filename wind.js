@@ -71,7 +71,7 @@ window.createWindOverlay=function(map,status){
    if(!supplied)stop();const token=++epoch;if(!active)status.textContent='Caricamento vento ECMWF…';
    try{
      let g=supplied;
-     if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/wind.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
+     if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/ecmwf-live/data/wind.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
      if(g.gustMode?g.gust?.length!==g.nx*g.ny||g.u?.length!==g.nx*g.ny||g.v?.length!==g.nx*g.ny:g.nx*g.ny!==g.u?.length||g.u?.length!==g.v?.length||g.units!=='m/s')throw Error('Grid invalid');
      if(token!==epoch)return;
      if(!map.getLayer('lucca-hillshade')){await new Promise(resolve=>map.once('load',resolve));if(token!==epoch)return;}const wasActive=active;grid=g;active=true;if(wasActive)paintField();else resize();legend.style.display='block';
