@@ -2,12 +2,12 @@
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lucca Meteo | Mappe e Radar</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
 <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--panel:rgba(9,17,29,.72);--control:rgba(13,23,36,.58);--edge:rgba(212,228,240,.25);--accent:#f4cd42;--timeline-space:0px}
 html,body{height:100%;width:100%;margin:0;overflow:hidden}
-body{position:relative;background:#132c42;color:#f4f6fb;font:14px 'Exo 2',system-ui,sans-serif}
+body{position:relative;background:#132c42;color:#f4f6fb;font:14px 'Inter',system-ui,sans-serif}
 #map{position:absolute;inset:0;width:100%;height:100%;min-height:0}
 header{display:none}
 #map-tools{position:absolute;top:8px;left:8px;right:86px;z-index:5;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
@@ -63,17 +63,18 @@ body.hide-legends .map-legend{visibility:hidden!important}
 .maplibregl-popup-anchor-top .maplibregl-popup-tip{border-bottom-color:rgba(9,17,29,.88)!important}
 @media(max-width:600px){body{font-size:12px}#map-tools{left:5px;top:5px;right:77px;gap:3px}.toolbar{gap:3px}button,select{min-height:28px;padding:4px 6px;font-size:11px}#sources,#areas,#quick-rain{gap:2px}#utility{right:5px;top:5px;gap:3px}#utility button{width:28px;height:28px;min-height:28px;font-size:15px}.forecast-timeline{width:calc(100% - 10px);bottom:22px;padding:4px 5px!important}.forecast-timeline [data-date]{font-size:11px;margin-left:0}.forecast-timeline button,.forecast-timeline select{font-size:11px;min-height:24px;padding:2px 5px}.forecast-timeline [data-ticks]{display:none!important}.map-legend{left:5px!important;max-width:calc(100% - 10px)!important;font-size:10px!important}}
 @media(max-height:360px){#map-tools{gap:2px}.toolbar{gap:2px}button,select{min-height:23px;padding:2px 5px;font-size:11px}.forecast-timeline [data-days],.forecast-timeline [data-ticks]{display:none!important}.forecast-timeline{bottom:19px}.map-legend{font-size:9px!important;padding:3px 5px!important}}
+.maplibregl-popup-content,.maplibregl-popup-content>div,.map-legend,.maplibregl-ctrl,.forecast-timeline{font-family:'Inter',system-ui,sans-serif!important}
 </style></head><body>
 <div id="map-tools" aria-label="Comandi mappa">
 <div class="toolbar" aria-label="Modalità"><button id="now" class="active">Situazione attuale</button><button id="forecast">Tendenza</button><span id="sources"><button data-model="ECMWF IFS" class="active">ECMWF</button> <button data-model="AROME HD">AROME HD</button> <button data-model="ICON-2I">ICON-2I</button> <button data-model="Radar-DPC">Protezione Civile</button></span></div>
 <div class="toolbar"><span id="areas"><button data-area="med" class="active">Mediterraneo</button> <button data-area="italy">Italia</button> <button data-area="tuscany">Toscana</button> <button data-area="europe">Europa</button></span><select id="layer" aria-label="Livello meteorologico"><option value="" disabled hidden>Seleziona fenomeno</option><option>Vento</option><option>Raffiche</option><option>Precipitazioni</option><option>Neve al suolo</option><option>Nuvolosità</option><option>Temperature</option><option selected>Pressione</option><option>Umidità</option></select><select id="radar-layer" aria-label="Osservazioni Protezione Civile" style="display:none"><option value="SRI">Intensità precipitazioni</option><option value="VMI">Riflettività radar</option><option value="TEMP">Temperature osservate</option><option value="CUM24">Pioggia ultime 24 ore</option><option value="POH">Probabilità di grandine</option></select><span id="quick-rain" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center"><small>Pioggia prossime</small><button data-rain-hours="24">24 h</button><button data-rain-hours="48">48 h</button><button data-rain-hours="72">72 h</button></span></div>
 </div><div id="map" aria-label="Mappa geografica"></div><div id="utility"><button id="info-toggle" aria-label="Informazioni e aggiornamenti" title="Informazioni e aggiornamenti" aria-expanded="false">ⓘ</button><button id="fullscreen-toggle" aria-label="Schermo intero" title="Schermo intero">⛶</button></div><div id="map-alert" role="status" aria-live="polite"></div><aside id="information" hidden><h2>Informazioni · LuccaMeteo</h2><button id="legend-toggle" aria-pressed="false">Nascondi legenda</button><div id="freshness" role="status"></div><div id="status" role="status">Caricamento della cartografia…</div>
 <footer>Cartografia: <a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · rilievi: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles / Mapzen</a>. Località: <a href="https://photon.komoot.io/">Photon / OpenStreetMap</a> · Dati meteorologici: ECMWF IFS Open Data, CC BY 4.0 · Météo-France AROME HD, Licence Ouverte 2.0 · <a href="https://meteohub.agenziaitaliameteo.it/nwp/">Agenzia ItaliaMeteo ICON-2I</a>, CC BY 4.0 · <a href="https://radar.protezionecivile.it/">Dipartimento della Protezione Civile / Radar-DPC</a>, CC BY-SA 4.0 (rappresentazione cromatica adattata).</footer></aside>
-<script src="wind.js?v=0.45"></script>
-<script src="rain.js?v=0.45"></script>
-<script src="scalar.js?v=0.45"></script>
-<script src="timeline.js?v=0.45"></script>
-<script src="radar.js?v=0.45"></script>
+<script src="wind.js?v=0.46"></script>
+<script src="rain.js?v=0.46"></script>
+<script src="scalar.js?v=0.46"></script>
+<script src="timeline.js?v=0.46"></script>
+<script src="radar.js?v=0.46"></script>
 <script>
 const areas={europe:[[-25,34],[45,71]],med:[[-6,29],[37,47]],italy:[[6,35],[19,48]],tuscany:[[9.5,42.15],[12.5,44.6]],forecast:[[5.5,41],[15,46.2]]};
 const bounds=[[-35,15],[65,75]];
