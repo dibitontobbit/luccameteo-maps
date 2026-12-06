@@ -5,6 +5,8 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  map.getContainer().after(el);
  const q=s=>el.querySelector(s),range=q('[data-range]'),play=q('[data-play]');
  let bundle=null,cache={},index=0,kind=null,timer=null,epoch=0,selectedTime=null,displayGrid=null,gustWind=null,quickHours=null;
+ const geocodeCache=new Map();let geocodeTimer=null,geocodeEpoch=0,geocodeAbort=null,lastGeocode=0;
+ function cancelGeocode(){geocodeEpoch++;clearTimeout(geocodeTimer);geocodeAbort?.abort();}
  const pointPopup=new maplibregl.Popup({closeButton:true,closeOnClick:false,maxWidth:'260px'});
  const fmt=(s,opts)=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',...opts});
  function pause(){clearInterval(timer);timer=null;play.textContent='▶ Play';}
@@ -36,7 +38,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  function current(){const now=Date.now();let i=0;for(let j=0;j<bundle.frames.length;j++)if(Date.parse(bundle.frames[j].valid)<=now)i=j;return i;}
  function upcomingIndex(){const now=Date.now();return bundle.frames.findIndex(f=>Date.parse(f.valid)>=now);}
  function lastIndex(){if(kind==='Raffiche')return Math.max(0,bundle.frames.findLastIndex(f=>f.gust));return bundle.frames.length-1-(kind==='Pioggia accumulata'?Number(q('[data-acc]').value)/3:0);}
- function choose(i){pointPopup.remove();index=Math.max(0,Math.min(lastIndex(),i));render();}
+ function choose(i){cancelGeocode();pointPopup.remove();index=Math.max(0,Math.min(lastIndex(),i));render();}
  function setup(){
    range.max=lastIndex();
    const days=q('[data-days]');days.replaceChildren();let groups=[];
@@ -47,7 +49,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  function toggle(){if(quickHours!==null)return;if(timer){pause();return;}if(!bundle)return;if(index===lastIndex())choose(current());play.textContent='Ⅱ Pausa';timer=setInterval(()=>{if(index>=lastIndex()){pause();return;}choose(index+1);},Number(q('[data-speed]').value));}
  q('[data-acc]').onchange=()=>{pause();setup();choose(index);};
  play.onclick=toggle;q('[data-speed]').onchange=()=>{if(timer){pause();toggle();}};range.oninput=()=>{pause();choose(Number(range.value));};q('[data-prev]').onclick=()=>{pause();choose(index-1);};q('[data-next]').onclick=()=>{pause();choose(index+1);};q('[data-now]').onclick=()=>{pause();choose(current());};
- function stop(){quickHours=null;displayGrid=null;pointPopup.remove();epoch++;pause();kind=null;el.style.display='none';map.resize();}
+ function stop(){cancelGeocode();quickHours=null;displayGrid=null;pointPopup.remove();epoch++;pause();kind=null;el.style.display='none';map.resize();}
  async function start(k,upcomingHours=null){
    stop();kind=k;quickHours=upcomingHours;const token=epoch;
    try{
@@ -75,15 +77,38 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    if(kind==='Vento'){const u=at('u'),v=at('v');if(u===null||v===null)return;value=Math.hypot(u,v)*3.6;unit='km/h';const deg=(Math.atan2(-u,-v)*180/Math.PI+360)%360;detail='Direzione di provenienza: '+['N','NE','E','SE','S','SO','O','NO'][Math.round(deg/45)%8]+' ('+Math.round(deg)+'°)';}
    else{const [key,label]=fields[kind]||[];value=at(key);unit=label;if(kind==='Raffiche'&&g.gustMode){const u=at('u'),v=at('v');if(u!==null&&v!==null&&Math.hypot(u,v)>=.15){const deg=(Math.atan2(-u,-v)*180/Math.PI+360)%360;detail='Direzione stimata dal vento: '+['N','NE','E','SE','S','SO','O','NO'][Math.round(deg/45)%8];}}if(kind==='Precipitazioni'&&value>=.1&&at('snowfall')!==null){const fraction=at('snowfall')/value;detail=fraction>=.8?'Neve prevalente':fraction>=.2?'Pioggia e neve miste':'Pioggia prevalente';}}
    if(value===null||!Number.isFinite(value))return;
-   const named=map.queryRenderedFeatures([[e.point.x-65,e.point.y-65],[e.point.x+65,e.point.y+65]]).filter(f=>f.layer?.type==='symbol'&&f.sourceLayer==='place'&&(f.properties?.['name:it']||f.properties?.name)&&f.geometry?.type==='Point');
-   named.sort((a,b)=>{const dist=f=>{const p=map.project(f.geometry.coordinates);return Math.hypot(p.x-e.point.x,p.y-e.point.y);};return dist(a)-dist(b);});
-   const nearest=named[0]?.properties;const title=nearest?'Vicino a '+(nearest['name:it']||nearest.name):'Punto selezionato';
+   cancelGeocode();
+   const token=geocodeEpoch;
+   const isWater=map.queryRenderedFeatures(e.point).some(f=>f.sourceLayer==='water'&&f.layer?.type==='fill');
+   const title=isWater?'Punto sull’acqua':'Località in ricerca…';
    const node=document.createElement('div');node.style.cssText='color:#18323a;font:13px system-ui;line-height:1.5';
    const add=(tag,t)=>{const el=document.createElement(tag);el.textContent=t;node.appendChild(el);return el;};
-   add('strong',title);add('div',lat.toFixed(3)+'° N · '+lon.toFixed(3)+'° E');const big=add('div',value.toLocaleString('it-IT',{maximumFractionDigits:1})+' '+unit);big.style.cssText='font-size:23px;font-weight:bold';add('div',kind);if(detail)add('div',detail);
+   const heading=add('strong',title);add('div',lat.toFixed(3)+'° N · '+lon.toFixed(3)+'° E');const big=add('div',value.toLocaleString('it-IT',{maximumFractionDigits:1})+' '+unit);big.style.cssText='font-size:23px;font-weight:bold';add('div',kind);if(detail)add('div',detail);
    add('div',(g.interval_start&&(kind==='Precipitazioni'||kind==='Pioggia accumulata')?fmt(g.interval_start,{dateStyle:'short',timeStyle:'short'})+' → ':'')+fmt(g.valid,{dateStyle:'short',timeStyle:'short'}));
    add('small','Stima ECMWF interpolata, non misurazione locale.');
    pointPopup.setLngLat(e.lngLat).setDOMContent(node).addTo(map);
+   if(isWater)return;
+   const cacheKey=lat.toFixed(3)+','+lon.toFixed(3);
+   function applyName(name){if(token===geocodeEpoch&&pointPopup.isOpen())heading.textContent=name||'Località non identificata';}
+   if(geocodeCache.has(cacheKey)){applyName(geocodeCache.get(cacheKey));return;}
+   geocodeTimer=setTimeout(async()=>{
+     if(token!==geocodeEpoch||!pointPopup.isOpen())return;
+     geocodeAbort=new AbortController();lastGeocode=Date.now();
+     const controller=geocodeAbort;const timeout=setTimeout(()=>controller.abort(),6000);
+     try{
+       const params=new URLSearchParams({lat:String(lat),lon:String(lon),limit:'1',lang:'it'});
+       const r=await fetch('https://photon.komoot.io/reverse?'+params,{signal:controller.signal});
+       if(!r.ok)throw Error('HTTP '+r.status);
+       const result=(await r.json()).features?.[0],p=result?.properties||{},xy=result?.geometry?.coordinates;
+       let name=null;
+       if(xy&&Math.hypot((xy[0]-lon)*Math.cos(lat*Math.PI/180),xy[1]-lat)*111.2<=10){
+         const city=p.city||(['city','town','village','municipality','hamlet'].includes(p.type)?p.name:null)||p.county;
+         const parts=[city,p.state,p.country].filter(Boolean);name=[...new Set(parts)].join(' · ')||null;
+       }
+       if(name){if(geocodeCache.size>=500)geocodeCache.delete(geocodeCache.keys().next().value);geocodeCache.set(cacheKey,name);}
+       applyName(name);
+     }catch(e){applyName(null);}finally{clearTimeout(timeout);}
+   },Math.max(150,1100-(Date.now()-lastGeocode)));
  });
  return {start,stop};
 };
