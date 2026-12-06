@@ -29,8 +29,9 @@ window.createWindOverlay=function(map,status){
      img.data[k+3]=255;
    }fc.putImageData(img,0,0);
    const corners=[[0,0],[canvas.width,0],[canvas.width,canvas.height],[0,canvas.height]].map(p=>{const q=map.unproject(p);return [q.lng,q.lat];});
-   if(map.getSource(fieldId)){map.getSource(fieldId).updateImage({url:field.toDataURL(),coordinates:corners});map.setLayoutProperty(fieldId,'visibility','visible');}
-   else{map.addSource(fieldId,{type:'image',url:field.toDataURL(),coordinates:corners});const before=map.getStyle().layers.find(l=>l.type==='symbol'||(l.type==='line'&&(/boundary|admin|border/.test(l.id)||l['source-layer']==='boundary')))?.id;map.addLayer({id:fieldId,type:'raster',source:fieldId,paint:{'raster-opacity':0.30,'raster-fade-duration':0,'raster-resampling':'linear'}},before);}
+   if(map.getSource(fieldId)){map.getSource(fieldId).setCoordinates(corners);map.setLayoutProperty(fieldId,'visibility','visible');}
+   else{map.addSource(fieldId,{type:'canvas',canvas:field,coordinates:corners,animate:true});const before=map.getStyle().layers.find(l=>l.id.startsWith('lucca-border-')||l.id==='lucca-coast'||l.type==='symbol'||(l.type==='line'&&(/boundary|admin|border/.test(l.id)||l['source-layer']==='boundary')))?.id;map.addLayer({id:fieldId,type:'raster',source:fieldId,paint:{'raster-opacity':0.30,'raster-fade-duration':0,'raster-resampling':'linear'}},before);}
+   map.triggerRepaint();
  }
  function sample(lon,lat){
    const g=grid,x=(lon-g.west)/g.dx,y=(g.north-lat)/g.dy;
@@ -60,18 +61,18 @@ window.createWindOverlay=function(map,status){
    }ctx.globalAlpha=1;
  }
  const legend=document.createElement('div');Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333e8',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none'});legend.innerHTML='<strong>Vento 10 m · km/h</strong><div style="display:flex;gap:6px;margin-top:5px">'+colors.map((c,i)=>'<span style="border-top:5px solid '+c+';padding-top:2px">'+(['0–10','10–20','20–35','35–50','50–75','75+'][i])+'</span>').join('')+'</div>';map.getContainer().appendChild(legend);
- function stop(){epoch++;active=false;cancelAnimationFrame(frame);ctx.clearRect(0,0,canvas.width,canvas.height);legend.style.display='none';fc.clearRect(0,0,field.width,field.height);if(map.getLayer(fieldId))map.setLayoutProperty(fieldId,'visibility','none');}
+ function stop(){epoch++;active=false;cancelAnimationFrame(frame);ctx.clearRect(0,0,canvas.width,canvas.height);legend.style.display='none';if(map.getLayer(fieldId))map.setLayoutProperty(fieldId,'visibility','none');}
  async function start(supplied=null){
-   stop();const token=epoch;status.textContent='Caricamento vento ECMWF…';
+   if(!supplied)stop();const token=++epoch;if(!active)status.textContent='Caricamento vento ECMWF…';
    try{
      let g=supplied;
      if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/wind.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
      if(g.nx*g.ny!==g.u.length||g.u.length!==g.v.length||g.units!=='m/s')throw Error('Grid invalid');
      if(token!==epoch)return;
-     grid=g;active=true;if(!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}resize();legend.style.display='block';
+     if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}const wasActive=active;grid=g;active=true;if(wasActive)paintField();else resize();legend.style.display='block';
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
      status.textContent='ECMWF IFS · stima modellistica vento a 10 m · validità '+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · CC BY 4.0'+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
-     frame=requestAnimationFrame(draw);
+     if(!wasActive)frame=requestAnimationFrame(draw);
    }catch(e){if(token===epoch)status.textContent='Dati ECMWF non disponibili: prima acquisizione non ancora completata o errore di rete.';}
  }
  map.on('resize',resize);map.on('movestart',()=>{field.style.visibility='hidden';});map.on('moveend',()=>{if(active){paintField();}});return {start,stop};
