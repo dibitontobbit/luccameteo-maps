@@ -1,0 +1,63 @@
+name: Radar-DPC live snapshot
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/radar-live.yml'
+      - 'scripts/fetch_radar.py'
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: radar-live-snapshot
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests numpy rasterio pillow
+      - name: Acquire and validate one coherent forecast
+        run: |
+          set -e
+          python -u scripts/fetch_radar.py
+          python -m py_compile scripts/fetch_radar.py
+          du -sh data/radar
+      - name: Publish isolated snapshot only after validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=radar-live
+          old=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          stage=$(mktemp -d)
+          mkdir -p "$stage/data"
+          for d in radar; do cp -a "data/$d" "$stage/data/"; done
+          git -C "$stage" init -q
+          git -C "$stage" config user.name "github-actions[bot]"
+          git -C "$stage" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$stage" add data
+          git -C "$stage" commit -qm "Validated Radar observation snapshot"
+          snapshot=$(git -C "$stage" rev-parse HEAD)
+          SNAPSHOT="$snapshot" STAGE="$stage" python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["STAGE"])
+          m=json.loads((p/"data/radar/manifest.json").read_text())
+          (p/"latest.json").write_text(json.dumps({"commit":os.environ["SNAPSHOT"],"run":m["run"]}))
+          PY
+          git -C "$stage" add latest.json
+          git -C "$stage" commit -qm "Point to immutable forecast snapshot"
+          # Use the authenticated checkout configuration, not an embedded token.
+          git fetch origin --no-tags "refs/heads/$branch:refs/remotes/origin/$branch" || true
+          git remote set-url origin "$(git remote get-url origin)"
+          git fetch "$stage" HEAD:refs/radar-publication/candidate
+          git push --force-with-lease="refs/heads/$branch:$old" origin "refs/radar-publication/candidate:refs/heads/$branch"
+          echo "Published snapshot $snapshot"
