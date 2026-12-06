@@ -1,12 +1,6 @@
 name: ECMWF precipitation
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'scripts/fetch_rain.py'
-      - '.github/workflows/ecmwf-rain.yml'
-  schedule:
-    - cron: '40 3,9,15,21 * * *'
 permissions:
   contents: write
 concurrency:
