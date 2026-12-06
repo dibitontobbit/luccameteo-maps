@@ -10,7 +10,15 @@ try {
   for(const [model,layer] of [['ECMWF IFS','Pressione'],['AROME HD','Temperature'],['ICON-2I','Pressione'],['Radar-DPC','TEMP']]){
    await page.locator('[data-model="'+model+'"]').click();
    await page.locator(model==='Radar-DPC'?'#radar-layer':'#layer').selectOption(layer);
-   await page.waitForTimeout(5000);
+   try {
+    await page.waitForFunction(({model,layer})=>{
+     const status=document.querySelector('#status')?.textContent||'';
+     const prefix={'ECMWF IFS':'ECMWF IFS','AROME HD':'Météo-France AROME HD','ICON-2I':'ItaliaMeteo ICON-2I','Radar-DPC':'Radar-DPC'}[model];
+     const parameter={'Pressione':'Pressione al livello del mare','Temperature':'Temperatura a 2 m','TEMP':'Temperatura osservata interpolata'}[layer];
+     return status.startsWith(prefix)&&status.includes(parameter)&&!(/caricamento|errore|non disponibili/i.test(status));
+    },{model,layer},{timeout:45000});
+   }catch(e){errors.push(width+' '+model+' did not complete within 45 seconds: '+await page.locator('#status').innerText());}
+   await page.waitForTimeout(500);
    const status=await page.locator('#status').innerText();
    console.log('VIEW',width,model,layer,status);
    if(/non disponibili|errore|non ancora|caricamento/i.test(status))errors.push(width+' '+model+' '+status);
