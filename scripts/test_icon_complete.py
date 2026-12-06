@@ -71,7 +71,7 @@ def download(key,items,stage):
                             if values.size!=meta["numberOfPoints"]:raise ValueError("Grid size mismatch")
                             valid=np.isfinite(values)&(values!=float(codes_get(gid,"missingValue")))
                             if not valid.any():raise ValueError("No valid values")
-                            seen.add(int(meta["endStep"]))
+                            seen.add(str(meta["endStep"]))
                             result["decoded_bytes"]+=values.nbytes
                             messages+=1
                         finally:codes_release(gid)
@@ -81,7 +81,7 @@ def download(key,items,stage):
                 result["errors"].append({"file":name,"error":str(e)})
                 print("FAILED",key,name,repr(e),flush=True)
             finally:path.unlink(missing_ok=True)
-        result["steps"]=sorted(seen)
+        result["steps"]=sorted(seen,key=lambda x: float(re.match(r"^\d+(?:\.\d+)?",x).group()) * (1 if x.endswith("m") else 60 if x.endswith("h") or x.isdigit() else 1440))
     return result
 with tempfile.TemporaryDirectory() as tmp:
     with ThreadPoolExecutor(max_workers=4) as pool:
