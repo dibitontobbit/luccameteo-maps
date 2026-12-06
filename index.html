@@ -6,12 +6,12 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font:15px 'Exo 2',system-ui,sans-serif;background:#eff5f5;color:#18323a}header{padding:14px 18px;background:#173940;color:white;display:flex;justify-content:space-between;align-items:center}h1{font-size:20px;margin:0}small{font-size:12px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;padding:10px;background:white;border-bottom:1px solid #d5e0e0}button,select{font:inherit;border:1px solid #b9cdce;background:white;border-radius:8px;padding:8px 12px;color:#18323a;cursor:pointer}button.active{background:#176b70;color:white;border-color:#176b70}#map{height:calc(100dvh - 190px);min-height:320px;width:100%}#status{padding:10px 15px;font-size:13px}#sources{display:none}footer{padding:8px 15px;font-size:12px;color:#46616a}a{color:inherit}@media(max-width:600px){header{padding:10px}h1{font-size:17px}#map{height:65dvh}}
 </style></head><body>
-<header><h1>Lucca Meteo | Mappe e Radar</h1><small>Prototipo 0.8</small></header>
+<header><h1>Lucca Meteo | Mappe e Radar</h1><small>Prototipo 0.9</small></header>
 <div class="toolbar" aria-label="Modalità"><button id="now" class="active">Situazione attuale</button><button id="forecast">Tendenza</button><span id="sources"><select id="source" aria-label="Fonte previsionale"><option>AROME HD</option><option>Protezione Civile</option></select></span></div>
 <div class="toolbar"><span id="areas"><button data-area="med" class="active">Mediterraneo</button> <button data-area="italy">Italia</button> <button data-area="tuscany">Toscana</button></span><select id="layer" aria-label="Livello meteorologico"><option value="base">Solo rilievi</option><option>Vento</option><option>Precipitazioni</option><option>Nuvolosità</option><option>Temperature</option><option>Neve</option><option>Pressione</option><option>Raffiche</option><option>Umidità</option></select></div>
 <div id="map" aria-label="Mappa geografica"></div><div id="status" role="status">Caricamento della cartografia…</div>
 <footer>Cartografia: <a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · rilievi: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles / Mapzen</a>. Dati vento: ECMWF IFS Open Data, CC BY 4.0.</footer>
-<script src="wind.js?v=0.8"></script>
+<script src="wind.js?v=0.9"></script>
 <script>
 const areas={med:[[-6,29],[37,47]],italy:[[6,35],[19,48]],tuscany:[[9.5,42.15],[12.5,44.6]],forecast:[[5.5,41],[15,46.2]]};
 const bounds=[[-7,28],[38,49]];
@@ -51,7 +51,27 @@ map.on('load',()=>{
      }
    }catch(e){console.warn('Palette',l.id,e);}
  }
- const firstLabel=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
+ // Meteorological cartography: administrative hierarchy, restrained transport.
+ const layers=map.getStyle().layers;
+ const firstLabel=layers.find(l=>l.type==='symbol')?.id;
+ for(const l of layers){
+   const id=l.id.toLowerCase(),src=l['source-layer']||'';
+   try{
+     if(src==='transportation'||src==='transportation_name'){
+       if(l.type==='line'){map.setLayerZoomRange(l.id,9,24);map.setPaintProperty(l.id,'line-width',['interpolate',['linear'],['zoom'],9,0.2,12,0.55,16,1]);map.setPaintProperty(l.id,'line-opacity',0.28);}
+       else map.setLayoutProperty(l.id,'visibility','none');
+     }
+     if(src==='boundary'&&l.type==='line')map.setLayoutProperty(l.id,'visibility','none');
+   }catch(e){console.warn('Geography',l.id,e);}
+ }
+ const boundary=layers.find(l=>l['source-layer']==='boundary');
+ const water=layers.find(l=>l['source-layer']==='water'&&l.type==='fill');
+ if(boundary){
+   for(const [id,level,minzoom,width,opacity] of [['nation',2,0,1.8,.95],['region',4,4,0.85,.75],['province',6,8,0.5,.65]]){
+     map.addLayer({id:'lucca-border-'+id,type:'line',source:boundary.source,'source-layer':'boundary',minzoom,filter:['all',['==',['to-number',['get','admin_level'],0],level],['!=',['get','maritime'],1]],paint:{'line-color':'#c7c5bd','line-width':width,'line-opacity':opacity}},firstLabel);
+   }
+ }
+ if(water)map.addLayer({id:'lucca-coast',type:'line',source:water.source,'source-layer':'water',paint:{'line-color':'#a5bac4','line-width':['interpolate',['linear'],['zoom'],3,0.85,7,1.15,11,1.4],'line-opacity':0.82}},firstLabel);
  map.addSource('terrain-dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15,attribution:'Terrain Tiles / Mapzen'});
  map.addLayer({id:'lucca-hillshade',type:'hillshade',source:'terrain-dem',paint:{'hillshade-exaggeration':0.4,'hillshade-shadow-color':'#171514','hillshade-highlight-color':'#8c8172','hillshade-accent-color':'#4d4239'}},firstLabel);
  ready=true; status.textContent='Cartografia di prova. I livelli meteorologici saranno collegati nelle prossime fasi.';
