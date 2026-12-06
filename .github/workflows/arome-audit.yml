@@ -1,0 +1,26 @@
+name: AROME HD 0.36 technical and storage audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/arome_audit.py'
+      - '.github/workflows/arome-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install numpy
+      - run: |
+          for f in wind.js rain.js scalar.js timeline.js; do node --check "$f"; done
+          python -m compileall -q scripts
+      - run: python -u scripts/arome_audit.py
