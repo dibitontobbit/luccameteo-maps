@@ -1,0 +1,24 @@
+import { chromium } from 'playwright';
+const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const errors=[];
+try {
+ for(const [width,height] of [[1440,900],[390,844]]){
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('http://127.0.0.1:8000/',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.querySelector('#status').textContent!=='Caricamento della cartografia…',{timeout:60000});
+  for(const [model,layer] of [['ECMWF IFS','Pressione'],['AROME HD','Temperature'],['ICON-2I','Pressione'],['Radar-DPC','TEMP']]){
+   await page.locator('[data-model="'+model+'"]').click();
+   await page.locator(model==='Radar-DPC'?'#radar-layer':'#layer').selectOption(layer);
+   await page.waitForTimeout(5000);
+   const status=await page.locator('#status').innerText();
+   console.log('VIEW',width,model,layer,status);
+   if(/non disponibili|errore|non ancora|caricamento/i.test(status))errors.push(width+' '+model+' '+status);
+   await page.screenshot({path:'test-results/'+width+'-'+model.replaceAll(' ','-')+'.png'});
+  }
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
+  if(overflow)errors.push('Horizontal overflow '+width);
+  await page.close();
+ }
+} finally {await browser.close();}
+if(errors.length)throw Error(errors.join('\n'));
