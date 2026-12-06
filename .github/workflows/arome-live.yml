@@ -23,8 +23,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install requests eccodes numpy
+      - run: pip install requests
+      - name: Check for newer candidate before downloading
+        id: preflight
+        run: python scripts/check_new_run.py arome
+      - if: steps.preflight.outputs.needed == 'true'
+        run: pip install eccodes numpy
       - name: Acquire and validate one coherent forecast
+        if: steps.preflight.outputs.needed == 'true'
         run: |
           set -e
           python -u scripts/fetch_arome_surface.py
@@ -34,6 +40,7 @@ jobs:
           python -u scripts/arome_accum.py
           python -u scripts/arome_audit.py
       - name: Publish isolated snapshot only after validation
+        if: steps.preflight.outputs.needed == 'true'
         shell: bash
         run: |
           set -euo pipefail
