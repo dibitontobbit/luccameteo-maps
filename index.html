@@ -82,7 +82,7 @@ map.on('load',()=>{
  if(water)map.addLayer({id:'lucca-coast',type:'line',source:water.source,'source-layer':'water',paint:{'line-color':'#a5bac4','line-width':['interpolate',['linear'],['zoom'],3,0.85,7,1.15,11,1.4],'line-opacity':0.82}},firstLabel);
  map.addSource('terrain-dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15,attribution:'Terrain Tiles / Mapzen'});
  map.addLayer({id:'lucca-hillshade',type:'hillshade',source:'terrain-dem',paint:{'hillshade-exaggeration':0.4,'hillshade-shadow-color':'#171514','hillshade-highlight-color':'#8c8172','hillshade-accent-color':'#4d4239'}},firstLabel);
- ready=true; status.textContent='Cartografia di prova. I livelli meteorologici saranno collegati nelle prossime fasi.';
+ ready=true; updateStatus(activeAccum);
  showArea('med');
 });
 map.on('error',e=>{status.textContent='Errore di caricamento di una risorsa cartografica. Verificare connessione e disponibilità del servizio.';console.error(e.error||e);});
