@@ -1,0 +1,28 @@
+name: ICON-2I full surface acquisition trial
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/icon-acquisition-test.yml'
+permissions:
+  contents: read
+concurrency:
+  group: icon-acquisition-test
+  cancel-in-progress: false
+jobs:
+  acquisition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests eccodes numpy
+      - run: python -u scripts/test_icon_complete.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: icon-acquisition-report
+          path: icon-acquisition-report.json
+          retention-days: 1
