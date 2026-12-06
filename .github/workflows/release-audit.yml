@@ -1,0 +1,31 @@
+name: Release browser audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/release-audit.yml'
+      - 'scripts/browser-audit.mjs'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - run: |
+          for f in wind.js rain.js scalar.js timeline.js radar.js; do node --check "$f"; done
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - run: |
+          mkdir -p test-results
+          python -m http.server 8000 > /tmp/lucca-http.log 2>&1 &
+          node scripts/browser-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-audit
+          path: test-results/
+          retention-days: 1
