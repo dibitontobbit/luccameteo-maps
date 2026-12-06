@@ -1,10 +1,10 @@
-window.createForecastTimeline=function(map,wind,rain,status){
+window.createForecastTimeline=function(map,wind,rain,status,scalar){
  const el=document.createElement('section');
  el.style.cssText='padding:8px 12px;background:white;border-bottom:1px solid #d5e0e0;display:none';
  el.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button data-prev aria-label="Indietro">◀</button><button data-play>▶ Play</button><button data-next aria-label="Avanti">▶</button><button data-now>Adesso</button><select data-speed aria-label="Velocità animazione"><option value="2000">0,5×</option><option value="1000" selected>1×</option><option value="500">2×</option><option value="250">4×</option></select><strong data-date></strong></div><div data-days style="display:flex;gap:2px;margin-top:8px"></div><input data-range type="range" min="0" max="0" value="0" step="1" aria-label="Orario previsione" style="width:100%;margin:4px 0;accent-color:#176b70"><div data-ticks style="display:flex;justify-content:space-between;font-size:10px"></div>';
  map.getContainer().after(el);
  const q=s=>el.querySelector(s),range=q('[data-range]'),play=q('[data-play]');
- let bundle=null,index=0,kind=null,timer=null,epoch=0,selectedTime=null;
+ let bundle=null,cache={},index=0,kind=null,timer=null,epoch=0,selectedTime=null;
  const fmt=(s,opts)=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',...opts});
  function pause(){clearInterval(timer);timer=null;play.textContent='▶ Play';}
  function render(){
@@ -14,6 +14,7 @@ window.createForecastTimeline=function(map,wind,rain,status){
    for(const b of q('[data-days]').children)b.style.background=index>=Number(b.dataset.start)&&index<=Number(b.dataset.end)?'#b9dedc':'white';
    const g={...f,source:bundle.source,run:bundle.run,west:bundle.west,north:bundle.north,dx:bundle.dx,dy:bundle.dy,nx:bundle.nx,ny:bundle.ny};
    if(kind==='Vento'){rain.stop();wind.start({...g,units:'m/s'});}
+   else if(kind==='Temperature'||kind==='Nuvolosità'){wind.stop();rain.stop();scalar.start(kind,g);}
    else{wind.stop();if(f.values)rain.start({...g,units:'mm/3h'});else{rain.stop();status.textContent='Precipitazioni: nessun accumulo di 3 ore al passo iniziale.';}}
  }
  function current(){const now=Date.now();let i=0;for(let j=0;j<bundle.frames.length;j++)if(Date.parse(bundle.frames[j].valid)<=now)i=j;return i;}
@@ -31,12 +32,13 @@ window.createForecastTimeline=function(map,wind,rain,status){
  async function start(k){
    stop();kind=k;const token=epoch;
    try{
-     if(!bundle){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/forecast.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);const g=await r.json();if(g.frames.length!==41||g.frames.at(-1).step!==120)throw Error('Incomplete forecast');bundle=g;}
-     if(token!==epoch)return;
+     const file=(k==='Temperature'||k==='Nuvolosità')?'thermal':'forecast';const slot=Math.floor(Date.now()/300000);const key=file+slot;
+     if(!cache[key]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/'+file+'.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);const g=await r.json();if(g.frames.length!==41||g.frames.at(-1).step!==120)throw Error('Incomplete forecast');cache[key]=g;}
+     if(token!==epoch)return;bundle=cache[key];
      el.style.display='block';map.resize();setup();
      index=selectedTime===null?current():bundle.frames.reduce((best,f,i)=>Math.abs(Date.parse(f.valid)-selectedTime)<Math.abs(Date.parse(bundle.frames[best].valid)-selectedTime)?i:best,0);
      render();
-   }catch(e){if(token!==epoch)return;console.warn(e);if(k==='Vento')wind.start();else rain.start();}
+   }catch(e){if(token!==epoch)return;console.warn(e);if(k==='Vento')wind.start();else if(k==='Precipitazioni')rain.start();else status.textContent='Dati '+k+' non ancora disponibili.';}
  }
  return {start,stop};
 };
