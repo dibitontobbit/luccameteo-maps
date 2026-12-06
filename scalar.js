@@ -17,12 +17,30 @@ window.createScalarOverlay=function(map,status){
    const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=j*g.nx+i,f=g[configs[kind].key];
    return (f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+g.nx]*(1-a)+f[k+g.nx+1]*a)*b;
  }
+ function thermalScale(xs,ys,cfg){
+   let lo=Infinity,hi=-Infinity;
+   for(const y of ys)for(const x of xs){const v=sample(x,y);if(v!==null&&Number.isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);}}
+   if(!Number.isFinite(lo))return cfg;
+   const step=[0.5,1,2,2.5,5,10,15,20].find(d=>Math.ceil(hi/d)-Math.floor(lo/d)<=8)||25;
+   let first=Math.floor(lo/step)*step,last=Math.ceil(hi/step)*step;
+   if(last===first){first-=step;last+=step;}
+   const levels=Array.from({length:Math.round((last-first)/step)+1},(_,i)=>Number((first+i*step).toFixed(1)));
+   // Stretch the palette locally; legend explicitly indicates the changing scale.
+   const anchors=cfg.colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
+   const colors=levels.map((_,i)=>{const z=i/(levels.length-1)*(anchors.length-1),a=Math.floor(z),b=Math.min(a+1,anchors.length-1);return '#'+anchors[a].map((v,j)=>Math.round(v+(anchors[b][j]-v)*(z-a)).toString(16).padStart(2,'0')).join('');});
+   return {...cfg,levels,colors,step,lo,hi};
+ }
+ function updateLegend(cfg){
+   legend.innerHTML='<strong>'+cfg.name+' · '+cfg.unit+(kind==='Temperature'?' · scala locale dinamica':'')+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v.toLocaleString('it-IT')+'</span>').join('')+'</div>'+(cfg.step?'<div style="margin-top:4px">Area visibile: '+cfg.lo.toFixed(1)+' – '+cfg.hi.toFixed(1)+' °C · passo '+cfg.step+' °C</div>':'');
+   legend.style.display='block';
+ }
  function paint(){
    if(!active||!grid)return;
    const c=map.getCanvas(),W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
    const w=Math.ceil(W/4),h=Math.ceil(H/4);if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
-   const img=ctx.createImageData(w,h),cfg=configs[kind],levels=cfg.levels,rgb=cfg.colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
+   const img=ctx.createImageData(w,h);
    const xs=Array.from({length:w},(_,i)=>map.unproject([(i+.5)*W/w,0]).lng),ys=Array.from({length:h},(_,j)=>map.unproject([0,(j+.5)*H/h]).lat);
+   const cfg=kind==='Temperature'?thermalScale(xs,ys,configs[kind]):configs[kind],levels=cfg.levels,rgb=cfg.colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)));
    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
      const v=sample(xs[i],ys[j]);if(v===null||(kind==='Neve al suolo'&&v<1))continue;
      let a=0;while(a<levels.length-1&&v>=levels[a+1])a++;
@@ -38,7 +56,7 @@ window.createScalarOverlay=function(map,status){
      map.addSource(id,{type:'canvas',canvas,coordinates,animate:true});
      map.addLayer({id,type:'raster',source:id,paint:{'raster-opacity':cfg.opacity,'raster-fade-duration':0,'raster-resampling':'linear'}},before);
    }
-   map.triggerRepaint();
+   updateLegend(cfg);map.triggerRepaint();
  }
  function stop(){epoch++;active=false;if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.style.display='none';}
  async function start(k,g){
@@ -47,7 +65,7 @@ window.createScalarOverlay=function(map,status){
      const cfg=configs[k];if(!cfg||g[cfg.key]?.length!==g.nx*g.ny)throw Error('Invalid scalar grid');
      if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
      kind=k;grid=g;active=true;paint();
-     legend.innerHTML='<strong>'+cfg.name+' · '+cfg.unit+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v+'</span>').join('')+'</div>';legend.style.display='block';
+
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
      status.textContent='ECMWF IFS · '+cfg.name+' · '+(g.gust_interval_start&&kind==='Raffiche'?fmt(g.gust_interval_start)+' – ':'validità ')+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · CC BY 4.0';
    }catch(e){if(token===epoch){stop();status.textContent='Dati '+k+' non disponibili.';}console.warn(e);}
