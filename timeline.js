@@ -11,17 +11,18 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  function accumulated(hours){
    const count=hours/3;
    if(index+count>=bundle.frames.length)return null;
-   const values=new Float32Array(bundle.nx*bundle.ny);
+   const values=new Float32Array(bundle.nx*bundle.ny),snowTotal=new Float32Array(values.length),rainSeen=new Uint8Array(values.length);
    for(let j=index+1;j<=index+count;j++){
      const f=bundle.frames[j];
      if(!f.values||!f.snowfall||f.values.length!==values.length||f.snowfall.length!==values.length)return null;
-     for(let i=0;i<values.length;i++)values[i]+=Math.max(0,f.values[i]-f.snowfall[i]);
+     for(let i=0;i<values.length;i++){const total=f.values[i],snow=Math.min(total,Math.max(0,f.snowfall[i]));values[i]+=Math.max(0,total-snow);snowTotal[i]+=snow;if(total>=.1&&snow/total<.8)rainSeen[i]=1;}
    }
-   return {values,snowfall:null,interval_start:bundle.frames[index].valid,valid:bundle.frames[index+count].valid,accHours:hours,units:'mm/acc'};
+   const persistentSnow=Float32Array.from(snowTotal,(v,i)=>!rainSeen[i]&&v>=.1?v:0);
+   return {values,snowfall:null,persistentSnow,interval_start:bundle.frames[index].valid,valid:bundle.frames[index+count].valid,accHours:hours,units:'mm/acc'};
  }
  function render(){
    const f=bundle.frames[index];if(!f)return;
-   selectedTime=Date.parse(f.valid);range.value=index;
+   if(quickHours===null)selectedTime=Date.parse(f.valid);range.value=index;
    q('[data-date]').textContent=fmt(f.valid,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · +'+f.step+'h dal run';
    for(const b of q('[data-days]').children)b.style.background=index>=Number(b.dataset.start)&&index<=Number(b.dataset.end)?'#b9dedc':'white';
    displayGrid=null;
@@ -51,9 +52,9 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    stop();kind=k;quickHours=upcomingHours;const token=epoch;
    try{
      const file=k==='Raffiche'?'gust':['Pressione','Umidità','Neve al suolo'].includes(k)?'atmosphere':(k==='Temperature'||k==='Nuvolosità')?'thermal':'forecast';const slot=Math.floor(Date.now()/300000);const key=file+slot;
-     if(!cache[key]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/'+file+'.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);const g=await r.json();if(g.frames.length!==41||g.frames.at(-1).step!==120)throw Error('Incomplete forecast');cache[key]=g;}
-     if(token!==epoch)return;bundle=cache[key];
-     gustWind=null;if(k==='Raffiche'){try{const wk='forecast'+slot;if(!cache[wk]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/forecast.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);cache[wk]=await r.json();}if(token!==epoch)return;gustWind=cache[wk];}catch(e){if(token!==epoch)return;console.warn('Wind direction unavailable for gusts',e);}}
+     if(!cache[key]){cache[key]=fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/'+file+'.json?slot='+slot).then(async r=>{if(!r.ok)throw Error('HTTP '+r.status);const g=await r.json();if(g.frames.length!==41||g.frames.at(-1).step!==120)throw Error('Incomplete forecast');return g;}).catch(e=>{delete cache[key];throw e;});}const loaded=await cache[key];
+     if(token!==epoch)return;bundle=loaded;
+     gustWind=null;if(k==='Raffiche'){try{const wk='forecast'+slot;if(!cache[wk]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/forecast.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);cache[wk]=await r.json();}if(token!==epoch)return;gustWind=await cache[wk];if(token!==epoch)return;}catch(e){if(token!==epoch)return;console.warn('Wind direction unavailable for gusts',e);}}
      el.style.display=upcomingHours!==null?'none':'block';q('[data-acc]').style.display=k==='Pioggia accumulata'?'inline-block':'none';if(upcomingHours!==null)q('[data-acc]').value=String(upcomingHours);map.resize();setup();
      index=selectedTime===null?current():bundle.frames.reduce((best,f,i)=>Math.abs(Date.parse(f.valid)-selectedTime)<Math.abs(Date.parse(bundle.frames[best].valid)-selectedTime)?i:best,0);
      if(upcomingHours!==null){const next=upcomingIndex();if(next<0||next>lastIndex()){rain.stop();status.textContent='Previsione delle prossime '+upcomingHours+' ore non disponibile integralmente dal run corrente.';return;}choose(next);}else choose(index);
