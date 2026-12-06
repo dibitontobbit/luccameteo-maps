@@ -37,6 +37,29 @@ jobs:
           set -euo pipefail
           branch=icon-live
           old=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          # Prevent duplicate or backwards publications. Same-run grid upgrades remain possible.
+          if [ -n "$old" ]; then
+            git fetch --no-tags --depth=1 origin "refs/heads/$branch"
+            git show FETCH_HEAD:latest.json > /tmp/previous-icon.json
+            git show FETCH_HEAD:data/icon/manifest.json > /tmp/previous-icon-manifest.json
+            python - <<'PY' > /tmp/publish-icon
+          import json
+          from datetime import datetime
+          from pathlib import Path
+          prev=json.loads(Path("/tmp/previous-icon-manifest.json").read_text())
+          cur=json.loads(Path("data/icon/manifest.json").read_text())
+          if "products" in cur:
+              old=prev["products"]; new=cur["products"]
+              if any(datetime.fromisoformat(new[k]["time"])<datetime.fromisoformat(old[k]["time"]) for k in old if k in new): print("skip")
+              elif all(new.get(k,{}).get("time")==v.get("time") for k,v in old.items()) and new.keys()==old.keys(): print("skip")
+              else: print("publish")
+          else:
+              a=datetime.fromisoformat(prev["run"]); b=datetime.fromisoformat(cur["run"])
+              same_grid=all(prev.get(k)==cur.get(k) for k in ("nx","ny","west","north","dx","dy","fields","scales"))
+              print("skip" if b<a or (a==b and same_grid) else "publish")
+          PY
+            if [ "$(cat /tmp/publish-icon)" = skip ]; then echo "Unchanged or older emission; preserving previous snapshot"; exit 0; fi
+          fi
           stage=$(mktemp -d)
           mkdir -p "$stage/data"
           for d in icon icon-rain icon-gust icon-cloud icon-atmosphere; do cp -a "data/$d" "$stage/data/"; done
@@ -56,7 +79,7 @@ jobs:
           git -C "$stage" add latest.json
           git -C "$stage" commit -qm "Point to immutable forecast snapshot"
           # Use the authenticated checkout configuration, not an embedded token.
-          git fetch origin --no-tags "refs/heads/$branch:refs/remotes/origin/$branch" || true
+          git fetch --depth=1 origin --no-tags "refs/heads/$branch:refs/remotes/origin/$branch" || true
           git remote set-url origin "$(git remote get-url origin)"
           git fetch "$stage" HEAD:refs/icon-publication/candidate
           git push --force-with-lease="refs/heads/$branch:$old" origin "refs/icon-publication/candidate:refs/heads/$branch"
