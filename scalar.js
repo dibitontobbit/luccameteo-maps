@@ -31,7 +31,7 @@ window.createScalarOverlay=function(map,status){
    return {...cfg,levels,colors,step,lo,hi};
  }
  function updateLegend(cfg){
-   legend.innerHTML='<strong>'+cfg.name+' · '+cfg.unit+(kind==='Temperature'?' · scala locale dinamica':'')+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v.toLocaleString('it-IT')+'</span>').join('')+'</div>'+(cfg.step?'<div style="margin-top:4px">Area visibile: '+cfg.lo.toFixed(1)+' – '+cfg.hi.toFixed(1)+' °C · passo '+cfg.step+' °C</div>':'');
+   legend.innerHTML='<strong>'+(kind==='Nuvolosità'&&g.source==='Météo-France AROME HD'?'Copertura totale stimata (sovrapposizione casuale)':cfg.name)+' · '+cfg.unit+(kind==='Temperature'?' · scala locale dinamica':'')+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v.toLocaleString('it-IT')+'</span>').join('')+'</div>'+(cfg.step?'<div style="margin-top:4px">Area visibile: '+cfg.lo.toFixed(1)+' – '+cfg.hi.toFixed(1)+' °C · passo '+cfg.step+' °C</div>':'');
    legend.style.display='block';
  }
  const contourId='lucca-isobars',centerId='lucca-pressure-centers',ringId='lucca-isobar-ring-labels';
