@@ -61,11 +61,12 @@ window.createWindOverlay=function(map,status){
  }
  const legend=document.createElement('div');Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333e8',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none'});legend.innerHTML='<strong>Vento 10 m · km/h</strong><div style="display:flex;gap:6px;margin-top:5px">'+colors.map((c,i)=>'<span style="border-top:5px solid '+c+';padding-top:2px">'+(['0–10','10–20','20–35','35–50','50–75','75+'][i])+'</span>').join('')+'</div>';map.getContainer().appendChild(legend);
  function stop(){epoch++;active=false;cancelAnimationFrame(frame);ctx.clearRect(0,0,canvas.width,canvas.height);legend.style.display='none';fc.clearRect(0,0,field.width,field.height);if(map.getLayer(fieldId))map.setLayoutProperty(fieldId,'visibility','none');}
- async function start(){
+ async function start(supplied=null){
    stop();const token=epoch;status.textContent='Caricamento vento ECMWF…';
    try{
-     const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/wind.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);
-     const g=await r.json();if(g.nx*g.ny!==g.u.length||g.u.length!==g.v.length||g.units!=='m/s')throw Error('Grid invalid');
+     let g=supplied;
+     if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/wind.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
+     if(g.nx*g.ny!==g.u.length||g.u.length!==g.v.length||g.units!=='m/s')throw Error('Grid invalid');
      if(token!==epoch)return;
      grid=g;active=true;if(!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}resize();legend.style.display='block';
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
