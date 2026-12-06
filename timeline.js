@@ -80,7 +80,12 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    cancelGeocode();
    const token=geocodeEpoch;
    const isWater=map.queryRenderedFeatures(e.point).some(f=>f.sourceLayer==='water'&&f.layer?.type==='fill');
-   const title=isWater?'Punto sull’acqua':'Località in ricerca…';
+   const distance=xy=>Math.hypot((xy[0]-lon)*Math.cos(lat*Math.PI/180),xy[1]-lat)*111.2;
+   const nearby=map.queryRenderedFeatures([[e.point.x-100,e.point.y-100],[e.point.x+100,e.point.y+100]]).filter(f=>f.geometry?.type==='Point'&&f.layer?.type==='symbol'&&(f.properties?.['name:it']||f.properties?.name));
+   const candidates=nearby.filter(f=>isWater?['water_name','waterway'].includes(f.sourceLayer):f.sourceLayer==='place'&&['city','town','village','hamlet','suburb','neighbourhood'].includes(f.properties.class)&&distance(f.geometry.coordinates)<=5).sort((a,b)=>distance(a.geometry.coordinates)-distance(b.geometry.coordinates));
+   const p=candidates[0]?.properties;
+   const fallback=p?(p['name:it']||p.name):isWater?'Punto sull’acqua':lat.toFixed(3)+'° N · '+lon.toFixed(3)+'° E';
+   const title=fallback;
    const node=document.createElement('div');node.style.cssText='color:#18323a;font:13px system-ui;line-height:1.5';
    const add=(tag,t)=>{const el=document.createElement(tag);el.textContent=t;node.appendChild(el);return el;};
    const heading=add('strong',title);add('div',lat.toFixed(3)+'° N · '+lon.toFixed(3)+'° E');const big=add('div',value.toLocaleString('it-IT',{maximumFractionDigits:1})+' '+unit);big.style.cssText='font-size:23px;font-weight:bold';add('div',kind);if(detail)add('div',detail);
@@ -89,25 +94,25 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    pointPopup.setLngLat(e.lngLat).setDOMContent(node).addTo(map);
    if(isWater)return;
    const cacheKey=lat.toFixed(3)+','+lon.toFixed(3);
-   function applyName(name){if(token===geocodeEpoch&&pointPopup.isOpen())heading.textContent=name||'Località non identificata';}
+   function applyName(name){if(token===geocodeEpoch&&pointPopup.isOpen())heading.textContent=name||fallback;}
    if(geocodeCache.has(cacheKey)){applyName(geocodeCache.get(cacheKey));return;}
    geocodeTimer=setTimeout(async()=>{
      if(token!==geocodeEpoch||!pointPopup.isOpen())return;
      geocodeAbort=new AbortController();lastGeocode=Date.now();
      const controller=geocodeAbort;const timeout=setTimeout(()=>controller.abort(),6000);
      try{
-       const params=new URLSearchParams({lat:String(lat),lon:String(lon),limit:'1',lang:'it'});
+       const params=new URLSearchParams({lat:String(lat),lon:String(lon),limit:'1'});
        const r=await fetch('https://photon.komoot.io/reverse?'+params,{signal:controller.signal});
        if(!r.ok)throw Error('HTTP '+r.status);
        const result=(await r.json()).features?.[0],p=result?.properties||{},xy=result?.geometry?.coordinates;
        let name=null;
        if(xy&&Math.hypot((xy[0]-lon)*Math.cos(lat*Math.PI/180),xy[1]-lat)*111.2<=10){
-         const city=p.city||(['city','town','village','municipality','hamlet'].includes(p.type)?p.name:null)||p.county;
-         const parts=[city,p.state,p.country].filter(Boolean);name=[...new Set(parts)].join(' · ')||null;
+         const city=p.city||p.town||p.village||p.municipality||p.hamlet||(['city','town','village','municipality','hamlet'].includes(p.type)?p.name:null);
+         const parts=[city,p.state,p.country].filter(Boolean);name=city?[...new Set(parts)].join(' · '):null;
        }
        if(name){if(geocodeCache.size>=500)geocodeCache.delete(geocodeCache.keys().next().value);geocodeCache.set(cacheKey,name);}
        applyName(name);
-     }catch(e){applyName(null);}finally{clearTimeout(timeout);}
+     }catch(e){console.warn('Photon reverse lookup failed',e);applyName(null);}finally{clearTimeout(timeout);}
    },Math.max(150,1100-(Date.now()-lastGeocode)));
  });
  return {start,stop};
