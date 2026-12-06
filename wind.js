@@ -65,7 +65,7 @@ window.createWindOverlay=function(map,status){
      ctx.strokeStyle='#f4fbff';ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
    }ctx.globalAlpha=1;
  }
- const legend=document.createElement('div');Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333e8',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none'});legend.innerHTML='<strong>Vento 10 m · km/h</strong><div style="display:flex;gap:6px;margin-top:5px">'+colors.map((c,i)=>'<span style="border-top:5px solid '+c+';padding-top:2px">'+(['0–10','10–20','20–35','35–50','50–75','75+'][i])+'</span>').join('')+'</div>';map.getContainer().appendChild(legend);
+ const legend=document.createElement('div');legend.className='map-legend';Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333e8',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none'});legend.innerHTML='<strong>Vento 10 m · km/h</strong><div style="display:flex;gap:6px;margin-top:5px">'+colors.map((c,i)=>'<span style="border-top:5px solid '+c+';padding-top:2px">'+(['0–10','10–20','20–35','35–50','50–75','75+'][i])+'</span>').join('')+'</div>';map.getContainer().appendChild(legend);
  function stop(){epoch++;active=false;cancelAnimationFrame(frame);ctx.clearRect(0,0,canvas.width,canvas.height);legend.style.display='none';if(map.getLayer(fieldId))map.setLayoutProperty(fieldId,'visibility','none');}
  async function start(supplied=null){
    if(!supplied)stop();const token=++epoch;if(!active)status.textContent='Caricamento vento ECMWF…';
