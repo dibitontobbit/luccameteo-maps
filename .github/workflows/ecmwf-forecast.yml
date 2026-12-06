@@ -1,12 +1,6 @@
 name: ECMWF five-day forecast
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'scripts/fetch_forecast.py'
-      - '.github/workflows/ecmwf-forecast.yml'
-  schedule:
-    - cron: '15 7,19 * * *'
 permissions:
   contents: write
 concurrency:
