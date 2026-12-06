@@ -8,10 +8,10 @@ window.createRainOverlay=function(map,status){
  Object.assign(legend.style,{position:'absolute',bottom:'35px',left:'12px',zIndex:'3',background:'#152333ed',color:'white',padding:'8px',borderRadius:'8px',fontSize:'12px',display:'none',pointerEvents:'none',maxWidth:'95%'});
  legend.innerHTML='<strong>Precipitazioni ECMWF · mm / 3 ore</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+levels.map((n,i)=>'<span style="border-top:5px solid '+colors[i]+';padding-top:2px">'+n+(i===levels.length-1?'+':'')+'</span>').join('')+'</div>';
  map.getContainer().appendChild(legend);
- function sample(lon,lat){
+ function sample(lon,lat,field='values'){
    const g=grid,x=(lon-g.west)/g.dx,y=(g.north-lat)/g.dy;
    if(x<0||y<0||x>=g.nx-1||y>=g.ny-1)return null;
-   const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=j*g.nx+i,f=g.values;
+   const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=j*g.nx+i,f=g[field];if(!f)return null;
    return (f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+g.nx]*(1-a)+f[k+g.nx+1]*a)*b;
  }
  function paint(){
@@ -24,6 +24,15 @@ window.createRainOverlay=function(map,status){
      let a=0;while(a<levels.length-1&&v>=levels[a+1])a++;
      const b=Math.min(a+1,levels.length-1),t=b===a?0:(v-levels[a])/(levels[b]-levels[a]),k=(j*w+i)*4;
      for(let q=0;q<3;q++)img.data[k+q]=Math.round(rgb[a][q]*(1-t)+rgb[b][q]*t);
+     const snow=sample(xs[i],ys[j],'snowfall');
+     if(snow!==null&&v>=0.1){
+       const fraction=Math.max(0,Math.min(1,snow/v));
+       if(fraction>=0.2){
+         const snowColor=fraction>=0.8?[210,173,255]:[247,139,220];
+         const mix=Math.min(1,0.65+fraction*.35);
+         for(let q=0;q<3;q++)img.data[k+q]=Math.round(img.data[k+q]*(1-mix)+snowColor[q]*mix);
+       }
+     }
      img.data[k+3]=Math.round(255*Math.min(1,.45+v/.8));
    }
    ctx.putImageData(img,0,0);
@@ -47,6 +56,7 @@ window.createRainOverlay=function(map,status){
      if(token!==epoch)return;
      if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
      grid=g;active=true;paint();legend.style.display='block';
+     let key=legend.querySelector('.phase-key');if(!key){key=document.createElement('div');key.className='phase-key';key.style.marginTop='5px';legend.appendChild(key);}key.textContent=g.snowfall?'Scala colori: pioggia prevalente · rosa: mista · lilla: neve prevalente':'Tipo di precipitazione non disponibile';
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
      status.textContent='ECMWF IFS · precipitazione modellistica accumulata · '+fmt(g.interval_start)+' – '+fmt(g.valid)+' (ora italiana) · NON radar · CC BY 4.0'+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
    }catch(e){if(token===epoch){active=false;hide();status.textContent='Dati precipitazioni ECMWF non ancora disponibili.';}console.warn(e);}
