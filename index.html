@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lucca Meteo | Mappe e Radar</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:#eff5f5;color:#18323a}header{padding:14px 18px;background:#173940;color:white;display:flex;justify-content:space-between;align-items:center}h1{font-size:20px;margin:0}small{font-size:12px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;padding:10px;background:white;border-bottom:1px solid #d5e0e0}button,select{font:inherit;border:1px solid #b9cdce;background:white;border-radius:8px;padding:8px 12px;color:#18323a;cursor:pointer}button.active{background:#176b70;color:white;border-color:#176b70}#map{height:calc(100dvh - 190px);min-height:320px;width:100%}#status{padding:10px 15px;font-size:13px}#sources{display:none}footer{padding:8px 15px;font-size:12px;color:#46616a}a{color:inherit}@media(max-width:600px){header{padding:10px}h1{font-size:17px}#map{height:65dvh}}
+</style></head><body>
+<header><h1>Lucca Meteo | Mappe e Radar</h1><small>Prototipo 0.1</small></header>
+<div class="toolbar" aria-label="Modalità"><button id="now" class="active">Situazione attuale</button><button id="forecast">Tendenza</button><span id="sources"><select id="source" aria-label="Fonte previsionale"><option>AROME HD</option><option>Protezione Civile</option></select></span></div>
+<div class="toolbar"><span id="areas"><button data-area="med" class="active">Mediterraneo</button> <button data-area="italy">Italia</button> <button data-area="tuscany">Toscana</button></span><select id="layer" aria-label="Livello meteorologico"><option value="base">Solo rilievi</option><option>Vento</option><option>Precipitazioni</option><option>Nuvolosità</option><option>Temperature</option><option>Neve</option><option>Pressione</option><option>Raffiche</option><option>Umidità</option></select></div>
+<div id="map" aria-label="Mappa geografica"></div><div id="status" role="status">Caricamento della cartografia…</div>
+<footer>Cartografia: <a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · rilievi: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles / Mapzen</a>. Nessun dato meteorologico operativo in questa versione.</footer>
+<script>
+const areas={med:[[-6,29],[37,47]],italy:[[6,35],[19,48]],tuscany:[[9.5,42.15],[12.5,44.6]],forecast:[[5.5,41],[15,46.2]]};
+const bounds=[[-7,28],[38,49]];
+let mode='now', area='med', ready=false;
+const status=document.querySelector('#status');
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',bounds:areas.med,fitBoundsOptions:{padding:12},maxBounds:bounds,maxZoom:10.5,minZoom:3,renderWorldCopies:false,dragRotate:false,pitchWithRotate:false,maxPitch:0});
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+function showArea(key){map.fitBounds(areas[key],{padding:15,duration:450});}
+map.on('load',()=>{
+ const firstLabel=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
+ map.addSource('terrain-dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15,attribution:'Terrain Tiles / Mapzen'});
+ map.addLayer({id:'lucca-hillshade',type:'hillshade',source:'terrain-dem',paint:{'hillshade-exaggeration':0.65,'hillshade-shadow-color':'#304c42','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#728e7f'}},firstLabel);
+ ready=true; status.textContent='Cartografia di prova. I livelli meteorologici saranno collegati nelle prossime fasi.';
+ showArea('med');
+});
+map.on('error',e=>{status.textContent='Errore di caricamento di una risorsa cartografica. Verificare connessione e disponibilità del servizio.';console.error(e.error||e);});
+document.querySelectorAll('[data-area]').forEach(b=>b.onclick=()=>{area=b.dataset.area;document.querySelectorAll('[data-area]').forEach(x=>x.classList.toggle('active',x===b));if(ready)showArea(area);});
+function switchMode(next){mode=next;document.querySelector('#now').classList.toggle('active',mode==='now');document.querySelector('#forecast').classList.toggle('active',mode==='forecast');document.querySelector('#areas').hidden=mode==='forecast';document.querySelector('#sources').style.display=mode==='forecast'?'inline':'none';if(ready){map.setMaxBounds(mode==='forecast'?areas.forecast:bounds);showArea(mode==='forecast'?'forecast':area);}}
+document.querySelector('#now').onclick=()=>switchMode('now');document.querySelector('#forecast').onclick=()=>switchMode('forecast');
+function updateStatus(){const l=document.querySelector('#layer').value;status.textContent=l==='base'?'Cartografia di prova. Nessun livello meteorologico attivo.':l+' — livello predisposto, dati non ancora integrati.';}
+document.querySelector('#layer').onchange=updateStatus;document.querySelector('#source').onchange=updateStatus;
+</script></body></html>
