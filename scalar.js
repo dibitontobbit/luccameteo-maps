@@ -34,6 +34,37 @@ window.createScalarOverlay=function(map,status){
    legend.innerHTML='<strong>'+cfg.name+' · '+cfg.unit+(kind==='Temperature'?' · scala locale dinamica':'')+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v.toLocaleString('it-IT')+'</span>').join('')+'</div>'+(cfg.step?'<div style="margin-top:4px">Area visibile: '+cfg.lo.toFixed(1)+' – '+cfg.hi.toFixed(1)+' °C · passo '+cfg.step+' °C</div>':'');
    legend.style.display='block';
  }
+ const contourId='lucca-isobars';
+ function contours(){
+   if(kind!=='Pressione')return;
+   const g=grid, a=g.pressure, features=[];
+   let lo=Infinity,hi=-Infinity;for(const v of a){lo=Math.min(lo,v);hi=Math.max(hi,v);}
+   for(let p=Math.ceil(lo/4)*4;p<=hi;p+=4){
+     for(let j=0;j<g.ny-1;j++)for(let i=0;i<g.nx-1;i++){
+       const k=j*g.nx+i,vs=[a[k],a[k+1],a[k+g.nx+1],a[k+g.nx]],xy=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]],hits=[];
+       for(let e=0;e<4;e++){const n=(e+1)%4;if((vs[e]<p)===(vs[n]<p))continue;const t=(p-vs[e])/(vs[n]-vs[e]);hits.push([g.west+(xy[e][0]+t*(xy[n][0]-xy[e][0]))*g.dx,g.north-(xy[e][1]+t*(xy[n][1]-xy[e][1]))*g.dy]);}
+       if(hits.length===4&&(vs.reduce((s,v)=>s+v,0)/4<p)===(vs[0]<p)){const h=hits.pop();hits.unshift(h);}
+       for(let z=0;z+1<hits.length;z+=2)features.push({type:'Feature',properties:{p},geometry:{type:'LineString',coordinates:[hits[z],hits[z+1]]}});
+     }
+   }
+   // Join neighboring segments so labels can follow the contour.
+   const byLevel=new Map();for(const f of features){const p=f.properties.p;if(!byLevel.has(p))byLevel.set(p,[]);byLevel.get(p).push(f.geometry.coordinates);}
+   const joined=[];for(const [p,segs] of byLevel){
+     const key=q=>q.map(v=>v.toFixed(7)).join(','),ends=new Map();
+     segs.forEach((s,i)=>s.forEach(q=>{const k=key(q);if(!ends.has(k))ends.set(k,[]);ends.get(k).push(i);}));
+     const used=new Set();for(let i=0;i<segs.length;i++){if(used.has(i))continue;used.add(i);const line=segs[i].slice();
+       for(const front of [false,true])while(true){const q=front?line[0]:line.at(-1),n=(ends.get(key(q))||[]).find(k=>!used.has(k));if(n===undefined)break;used.add(n);const seg=segs[n],other=key(seg[0])===key(q)?seg[1]:seg[0];if(front)line.unshift(other);else line.push(other);}
+       joined.push({type:'Feature',properties:{p},geometry:{type:'LineString',coordinates:line}});
+     }
+   }
+   const data={type:'FeatureCollection',features:joined};
+   if(map.getSource(contourId))map.getSource(contourId).setData(data);
+   else{map.addSource(contourId,{type:'geojson',data});const before=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
+     map.addLayer({id:contourId,type:'line',source:contourId,paint:{'line-color':'#ffffff','line-opacity':.88,'line-width':1.2}},before);
+     map.addLayer({id:contourId+'-labels',type:'symbol',source:contourId,layout:{'symbol-placement':'line','symbol-spacing':180,'text-field':['to-string',['get','p']],'text-size':12,'text-font':(map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'])},paint:{'text-color':'#fff','text-halo-color':'#182027','text-halo-width':1.5}},before);
+   }
+   for(const id of [contourId,contourId+'-labels'])map.setLayoutProperty(id,'visibility','visible');
+ }
  function paint(){
    if(!active||!grid)return;
    const c=map.getCanvas(),W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
@@ -58,13 +89,13 @@ window.createScalarOverlay=function(map,status){
    }
    updateLegend(cfg);map.triggerRepaint();
  }
- function stop(){epoch++;active=false;if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.style.display='none';}
+ function stop(){epoch++;active=false;if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.style.display='none';for(const l of [contourId,contourId+'-labels'])if(map.getLayer(l))map.setLayoutProperty(l,'visibility','none');}
  async function start(k,g){
    const token=++epoch;
    try{
      const cfg=configs[k];if(!cfg||g[cfg.key]?.length!==g.nx*g.ny)throw Error('Invalid scalar grid');
      if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
-     kind=k;grid=g;active=true;paint();
+     kind=k;grid=g;active=true;paint();contours();
 
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
      status.textContent='ECMWF IFS · '+cfg.name+' · '+(g.gust_interval_start&&kind==='Raffiche'?fmt(g.gust_interval_start)+' – ':'validità ')+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · CC BY 4.0';
