@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
     path=Path(tmp)/"forecast.grib2"
     for lag in (0,12,24):
         run=base-timedelta(hours=lag)
-        if old.get("run")==run.isoformat():
+        if old.get("run")==run.isoformat() and old.get("schema")==2:
             print("Forecast already current",flush=True)
             raise SystemExit(0)
         for source in ("azure","google","aws","ecmwf"):
@@ -50,8 +50,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps,param=["10u","10v"],target=str(path))
                 wind,coords=convert(path,("10u","10v"))
                 path.unlink(missing_ok=True)
-                client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps[1:],param=["tp"],target=str(path))
-                rain,rc=convert(path,("tp",))
+                client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps[1:],param=["tp","sf"],target=str(path))
+                rain,rc=convert(path,("tp","sf"))
                 if not np.array_equal(coords[0],rc[0]) or not np.array_equal(coords[1],rc[1]): raise ValueError("Rain grid mismatch")
                 x,y=coords
                 frames=[]
@@ -71,9 +71,17 @@ with tempfile.TemporaryDirectory() as tmp:
                         # Quantized cumulative GRIB fields can yield small negative differences.
                         if np.min(p)<-0.001: raise ValueError(f"Accumulation decrease exceeds 1 mm at +{step}h: {float(np.min(p))*1000:.3f} mm")
                         item["values"]=np.round(np.maximum(p,0)*1000,2).tolist()
+                        snow,ss=rain[("sf",step)]
+                        if ss==0 and step>3:
+                            prev,ps=rain[("sf",step-3)]
+                            if ps!=0: raise ValueError("Snow accumulation mismatch")
+                            snow=snow-prev
+                        elif ss not in (0,step-3): raise ValueError("Unexpected snowfall interval")
+                        if np.min(snow)<-0.001: raise ValueError("Invalid snowfall accumulation")
+                        item["snowfall"]=np.round(np.minimum(np.maximum(snow,0),np.maximum(p,0))*1000,2).tolist()
                         item["interval_start"]=(run+timedelta(hours=step-3)).isoformat()
                     frames.append(item)
-                data=dict(source="ECMWF IFS Open Data",license="CC BY 4.0",run=run.isoformat(),west=float(x[0]),north=float(y[0]),dx=float(x[1]-x[0]),dy=float(y[0]-y[1]),nx=len(x),ny=len(y),frames=frames)
+                data=dict(schema=2,source="ECMWF IFS Open Data",license="CC BY 4.0",run=run.isoformat(),west=float(x[0]),north=float(y[0]),dx=float(x[1]-x[0]),dy=float(y[0]-y[1]),nx=len(x),ny=len(y),frames=frames)
                 out.parent.mkdir(exist_ok=True)
                 temp=out.with_suffix(".tmp");temp.write_text(json.dumps(data,separators=(",",":"),allow_nan=False));os.replace(temp,out)
                 print(f"Published {len(frames)} frames, {out.stat().st_size} bytes",flush=True)
