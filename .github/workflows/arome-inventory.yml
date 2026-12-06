@@ -1,0 +1,25 @@
+name: AROME HD field inventory
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/arome_inventory.py'
+      - '.github/workflows/arome-inventory.yml'
+permissions:
+  contents: write
+concurrency:
+  group: arome-inventory
+  cancel-in-progress: false
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests eccodes numpy
+      - run: python -u scripts/arome_inventory.py
