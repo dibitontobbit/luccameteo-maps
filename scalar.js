@@ -60,8 +60,8 @@ window.createScalarOverlay=function(map,status){
    const data={type:'FeatureCollection',features:joined};
    if(map.getSource(contourId))map.getSource(contourId).setData(data);
    else{map.addSource(contourId,{type:'geojson',data});const before=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
-     map.addLayer({id:contourId+'-outline',type:'line',source:contourId,paint:{'line-color':'#050505','line-width':3.8,'line-opacity':.95}},before);
-     map.addLayer({id:contourId,type:'line',source:contourId,paint:{'line-color':'#ffffff','line-opacity':1,'line-width':1.65}},before);
+     map.addLayer({id:contourId+'-outline',type:'line',source:contourId,paint:{'line-color':'#ffffff','line-width':3.8,'line-opacity':.95}},before);
+     map.addLayer({id:contourId,type:'line',source:contourId,paint:{'line-color':'#050505','line-opacity':1,'line-width':1.65}},before);
      map.addLayer({id:contourId+'-labels',type:'symbol',source:contourId,layout:{'symbol-placement':'line','symbol-spacing':135,'text-field':['concat',['to-string',['get','p']],' hPa'],'text-size':11,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':true,'text-font':(map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'])},paint:{'text-color':'#fff','text-halo-color':'#182027','text-halo-width':1.7}});
    }
    for(const id of [contourId+'-outline',contourId,contourId+'-labels'])map.setLayoutProperty(id,'visibility','visible');
