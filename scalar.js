@@ -15,7 +15,7 @@ window.createScalarOverlay=function(map,status){
    const g=grid,x=(lon-g.west)/g.dx,y=(g.north-lat)/g.dy;
    if(x<0||y<0||x>=g.nx-1||y>=g.ny-1)return null;
    const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=j*g.nx+i,f=g[configs[kind].key];
-   return (f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+g.nx]*(1-a)+f[k+g.nx+1]*a)*b;
+   const value=(f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+g.nx]*(1-a)+f[k+g.nx+1]*a)*b;return Number.isFinite(value)?value:null;
  }
  function thermalScale(xs,ys,cfg){
    let lo=Infinity,hi=-Infinity;
@@ -135,11 +135,11 @@ window.createScalarOverlay=function(map,status){
    const token=++epoch;
    try{
      const cfg=configs[k];if(!cfg||g[cfg.key]?.length!==g.nx*g.ny)throw Error('Invalid scalar grid');
-     if(!active&&!map.isStyleLoaded()){await new Promise(resolve=>map.once('idle',resolve));if(token!==epoch)return;}
+     if(!map.getLayer('lucca-hillshade')){await new Promise(resolve=>map.once('load',resolve));if(token!==epoch)return;}
      kind=k;grid=g;active=true;paint();contours();
 
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
-     status.textContent='ECMWF IFS · '+cfg.name+' · '+(g.gust_interval_start&&kind==='Raffiche'?fmt(g.gust_interval_start)+' – ':'validità ')+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · CC BY 4.0';
+     status.textContent=(g.source||'ECMWF IFS')+' · '+cfg.name+' · '+(g.gust_interval_start&&kind==='Raffiche'?fmt(g.gust_interval_start)+' – ':'validità ')+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · '+(g.license||'CC BY 4.0');
    }catch(e){if(token===epoch){stop();status.textContent='Dati '+k+' non disponibili.';}console.warn(e);}
  }
  map.on('moveend',paint);map.on('resize',paint);return {start,stop};
