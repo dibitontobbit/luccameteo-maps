@@ -39,7 +39,7 @@ def acquire(root,tmp):
                     if h in frames:raise ValueError("Duplicate hour")
                     if key in ("total","snowc","snowg","graupel") and (codes_get(g,"stepType")!="accum" or str(codes_get(g,"startStep")) not in ("0","0m","0h")):raise ValueError("Not run cumulative "+key)
                     lat=codes_get_array(g,"latitudes");lon=(codes_get_array(g,"longitudes")+180)%360-180
-                    mask=(lat>=41)&(lat<=46.2)&(lon>=5.5)&(lon<=15)
+                    mask=np.ones(lat.shape,dtype=bool)
                     x,y=lon[mask],lat[mask]
                     xs=np.unique(np.round(x,6));ys=np.unique(np.round(y,6))[::-1]
                     if len(xs)*len(ys)!=len(x) or len(xs)<2 or len(ys)<2:raise ValueError("Invalid crop")
