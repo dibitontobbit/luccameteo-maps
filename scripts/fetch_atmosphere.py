@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
     path=Path(tmp)/"forecast.grib2"
     for lag in (0,12,24):
         run=base-timedelta(hours=lag)
-        if old.get("run")==run.isoformat():
+        if old.get("run")==run.isoformat() and old.get("schema")==2:
             print("Forecast already current",flush=True)
             raise SystemExit(0)
         for source in ("azure","google","aws","ecmwf"):
@@ -47,8 +47,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 # Probe final step before requesting the full run.
                 client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=120,param=["2t"],target=str(path))
                 path.unlink(missing_ok=True)
-                client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps,param=["2t","2d","msl"],target=str(path))
-                fields,coords=convert(path,("2t","2d","msl"))
+                client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps,param=["2t","2d","msl","sd"],target=str(path))
+                fields,coords=convert(path,("2t","2d","msl","sd"))
                 path.unlink(missing_ok=True)
                 client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps[1:],param=["10fg","sf"],target=str(path))
                 extra,ec=convert(path,("10fg","sf"))
@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     p=fields[("msl",step)][0]/100
                     rh=100*np.exp(17.625*d/(243.04+d)-17.625*t/(243.04+t))
                     if np.min(p)<800 or np.max(p)>1100: raise ValueError("Invalid pressure")
-                    item=dict(step=step,valid=(run+timedelta(hours=step)).isoformat(),pressure=np.round(p,1).tolist(),humidity=np.round(np.clip(rh,0,100)).astype(int).tolist())
+                    item=dict(step=step,valid=(run+timedelta(hours=step)).isoformat(),pressure=np.round(p,1).tolist(),humidity=np.round(np.clip(rh,0,100)).astype(int).tolist(),snow_ground=np.round(np.maximum(fields[("sd",step)][0],0)*1000,1).tolist())
                     if step:
                         gust,start=extra[("10fg",step)]
                         if start!=step-3: raise ValueError(f"Unexpected gust interval {start}-{step}")
@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         item["gust"]=np.round(np.maximum(gust,0)*3.6,1).tolist()
                         item["interval_start"]=(run+timedelta(hours=step-3)).isoformat()
                     frames.append(item)
-                data=dict(source="ECMWF IFS Open Data",license="CC BY 4.0",run=run.isoformat(),west=float(x[0]),north=float(y[0]),dx=float(x[1]-x[0]),dy=float(y[0]-y[1]),nx=len(x),ny=len(y),frames=frames)
+                data=dict(schema=2,source="ECMWF IFS Open Data",license="CC BY 4.0",run=run.isoformat(),west=float(x[0]),north=float(y[0]),dx=float(x[1]-x[0]),dy=float(y[0]-y[1]),nx=len(x),ny=len(y),frames=frames)
                 out.parent.mkdir(exist_ok=True)
                 temp=out.with_suffix(".tmp");temp.write_text(json.dumps(data,separators=(",",":"),allow_nan=False));os.replace(temp,out)
                 print(f"Published {len(frames)} frames, {out.stat().st_size} bytes",flush=True)
