@@ -60,7 +60,7 @@ def acquire(root,tmp):
     return run,geo,allfields,totalbytes
 def pack(a,scale):
     v=np.rint(a*scale);ok=np.isfinite(v)
-    if np.any((v[ok]<-32767)|(v[ok]>32767)):raise ValueError("Packing overflow")
+    if np.any((v[ok]<-32767)|(v[ok]>32767)):raise ValueError(f"Packing overflow: scale={scale}, min={float(np.min(a[ok]))}, max={float(np.max(a[ok]))}")
     out=np.full(v.shape,-32768,dtype="<i2");out[ok]=v[ok].astype("<i2");return out
 def hourly(data,key,h):
     d=data[key][h]-data[key][h-1]
@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory() as t:
         t=d["temperature"][h]-273.15;td=d["dewpoint"][h]-273.15
         return np.clip(100*np.exp(17.625*td/(243.04+td)-17.625*t/(243.04+t)),0,100)
     write_bundle(out,"icon",run,geo,["temperature","humidity","u","v"],[10,10,100,100],((h,[d["temperature"][h]-273.15,rh(h),d["u"][h],d["v"][h]],None) for h in range(73)))
-    write_bundle(out,"icon-atmosphere",run,geo,["pressure","snow_ground","snow_depth"],[10,10,1000],((h,[d["pressure"][h]/100,d["snow_ground"][h],d["snow_depth"][h]],None) for h in range(73)))
+    write_bundle(out,"icon-atmosphere",run,geo,["pressure","snow_ground","snow_depth"],[10,1,100],((h,[d["pressure"][h]/100,d["snow_ground"][h],d["snow_depth"][h]],None) for h in range(73)))
     write_bundle(out,"icon-cloud",run,geo,["cloud"],[10],((h,[d["cloud"][h]],None) for h in range(73)))
     write_bundle(out,"icon-gust",run,geo,["gust","u","v"],[10,100,100],((h,[d["gust"][h]*3.6,d["u"][h],d["v"][h]],h-1) for h in range(1,73)))
     write_bundle(out,"icon-rain",run,geo,["values","snowfall","graupel"],[10,10,10],((h,[hourly(d,"total",h),hourly(d,"snowc",h)+hourly(d,"snowg",h),hourly(d,"graupel",h)],h-1) for h in range(1,73)))
