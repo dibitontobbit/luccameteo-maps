@@ -1,0 +1,36 @@
+name: ECMWF precipitation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/fetch_rain.py'
+      - '.github/workflows/ecmwf-rain.yml'
+  schedule:
+    - cron: '40 3,9,15,21 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: ecmwf-rain
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install ecmwf-opendata eccodes numpy
+      - run: python scripts/fetch_rain.py
+      - name: Save latest grid
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/rain.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Update ECMWF precipitation grid"
+          git pull --rebase origin main
+          git push origin HEAD:main
