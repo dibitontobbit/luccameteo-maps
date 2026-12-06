@@ -93,7 +93,7 @@ window.createRainOverlay=function(map,status){
    if(!supplied)stop();const token=++epoch;if(!active)status.textContent='Caricamento precipitazioni '+(supplied?.source||'ECMWF')+'…';
    try{
      let g=supplied;
-     if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/rain.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
+     if(!g){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/ecmwf-live/data/rain.json?slot='+Math.floor(Date.now()/300000));if(!r.ok)throw Error('HTTP '+r.status);g=await r.json();}
      if((g.units!=='mm/3h'&&g.units!=='mm/1h'&&g.units!=='mm/acc')||g.nx*g.ny!==g.values.length)throw Error('Grid invalid');
      if(token!==epoch)return;
      if(!map.getLayer('lucca-hillshade')){await new Promise(resolve=>map.once('load',resolve));if(token!==epoch)return;}
