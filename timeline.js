@@ -30,6 +30,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    else{wind.stop();if(f.values)rain.start({...g,units:'mm/3h'});else{rain.stop();status.textContent='Precipitazioni: nessun accumulo di 3 ore al passo iniziale.';}}
  }
  function current(){const now=Date.now();let i=0;for(let j=0;j<bundle.frames.length;j++)if(Date.parse(bundle.frames[j].valid)<=now)i=j;return i;}
+ function upcomingIndex(){const now=Date.now();return bundle.frames.findIndex(f=>Date.parse(f.valid)>=now);}
  function lastIndex(){return bundle.frames.length-1-(kind==='Pioggia accumulata'?Number(q('[data-acc]').value)/3:0);}
  function choose(i){index=Math.max(0,Math.min(lastIndex(),i));render();}
  function setup(){
@@ -43,15 +44,15 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  q('[data-acc]').onchange=()=>{pause();setup();choose(index);};
  play.onclick=toggle;q('[data-speed]').onchange=()=>{if(timer){pause();toggle();}};range.oninput=()=>{pause();choose(Number(range.value));};q('[data-prev]').onclick=()=>{pause();choose(index-1);};q('[data-next]').onclick=()=>{pause();choose(index+1);};q('[data-now]').onclick=()=>{pause();choose(current());};
  function stop(){epoch++;pause();kind=null;el.style.display='none';map.resize();}
- async function start(k){
+ async function start(k,upcomingHours=null){
    stop();kind=k;const token=epoch;
    try{
      const file=['Pressione','Umidità','Raffiche','Neve al suolo'].includes(k)?'atmosphere':(k==='Temperature'||k==='Nuvolosità')?'thermal':'forecast';const slot=Math.floor(Date.now()/300000);const key=file+slot;
      if(!cache[key]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/'+file+'.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);const g=await r.json();if(g.frames.length!==41||g.frames.at(-1).step!==120)throw Error('Incomplete forecast');cache[key]=g;}
      if(token!==epoch)return;bundle=cache[key];
-     el.style.display='block';q('[data-acc]').style.display=k==='Pioggia accumulata'?'inline-block':'none';map.resize();setup();
+     el.style.display='block';q('[data-acc]').style.display=k==='Pioggia accumulata'?'inline-block':'none';if(upcomingHours!==null)q('[data-acc]').value=String(upcomingHours);map.resize();setup();
      index=selectedTime===null?current():bundle.frames.reduce((best,f,i)=>Math.abs(Date.parse(f.valid)-selectedTime)<Math.abs(Date.parse(bundle.frames[best].valid)-selectedTime)?i:best,0);
-     choose(index);
+     if(upcomingHours!==null){const next=upcomingIndex();if(next<0||next>lastIndex()){rain.stop();status.textContent='Previsione delle prossime '+upcomingHours+' ore non disponibile integralmente dal run corrente.';return;}choose(next);}else choose(index);
    }catch(e){if(token!==epoch)return;console.warn(e);if(k==='Vento')wind.start();else if(k==='Precipitazioni')rain.start();else status.textContent='Dati '+k+' non ancora disponibili.';}
  }
  return {start,stop};
