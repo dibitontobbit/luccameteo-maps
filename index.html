@@ -8,16 +8,16 @@
 html,body{height:100%;overflow:hidden}body{height:100dvh;display:flex;flex-direction:column}header,.toolbar,#status,footer,section{flex-shrink:0}#map{flex:1 1 0;min-height:0;height:auto;width:100%}#status{padding:4px 10px;font-size:12px}footer{padding:3px 10px;font-size:10px}header{padding:8px 14px}.toolbar{padding:5px 10px;gap:5px}button,select{padding:5px 9px}@media(max-width:600px){#map{height:auto;min-height:0}footer{font-size:9px}#status{font-size:10px}.toolbar{padding:4px}header{padding:5px 8px}h1{font-size:15px}button,select{padding:4px 6px;font-size:12px}} 
 @media(max-width:600px){#freshness{font-size:10px!important;gap:2px 8px!important}#sources{display:flex;flex-wrap:wrap;gap:3px}#sources button{min-height:32px}#areas button{min-height:30px}#radar-layer,#layer{max-width:100%}#quick-rain{max-width:100%}}
 </style></head><body>
-<header><h1>Lucca Meteo | Mappe e Radar</h1><small>Prototipo 0.42</small></header>
+<header><h1>Lucca Meteo | Mappe e Radar</h1><small>Prototipo 0.43</small></header>
 <div class="toolbar" aria-label="Modalità"><button id="now" class="active">Situazione attuale</button><button id="forecast">Tendenza</button><span id="sources"><button data-model="ECMWF IFS" class="active">ECMWF</button> <button data-model="AROME HD">AROME HD</button> <button data-model="ICON-2I">ICON-2I</button> <button data-model="Radar-DPC">Protezione Civile</button></span></div>
 <div class="toolbar"><span id="areas"><button data-area="med" class="active">Mediterraneo</button> <button data-area="italy">Italia</button> <button data-area="tuscany">Toscana</button></span><select id="layer" aria-label="Livello meteorologico"><option value="" disabled hidden>Seleziona fenomeno</option><option>Vento</option><option>Raffiche</option><option>Precipitazioni</option><option>Neve al suolo</option><option>Nuvolosità</option><option>Temperature</option><option selected>Pressione</option><option>Umidità</option></select><select id="radar-layer" aria-label="Osservazioni Protezione Civile" style="display:none"><option value="SRI">Intensità precipitazioni</option><option value="VMI">Riflettività radar</option><option value="TEMP">Temperature osservate</option><option value="CUM24">Pioggia ultime 24 ore</option><option value="POH">Probabilità di grandine</option></select><span id="quick-rain" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center"><small>Pioggia prossime</small><button data-rain-hours="24">24 h</button><button data-rain-hours="48">48 h</button><button data-rain-hours="72">72 h</button></span></div>
 <div id="freshness" role="status" style="padding:3px 10px;font-size:11px;background:#eef5f5;display:flex;flex-wrap:wrap;gap:4px 14px"></div><div id="map" aria-label="Mappa geografica"></div><div id="status" role="status">Caricamento della cartografia…</div>
 <footer>Cartografia: <a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · rilievi: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles / Mapzen</a>. Località: <a href="https://photon.komoot.io/">Photon / OpenStreetMap</a> · Dati meteorologici: ECMWF IFS Open Data, CC BY 4.0 · Météo-France AROME HD, Licence Ouverte 2.0 · <a href="https://meteohub.agenziaitaliameteo.it/nwp/">Agenzia ItaliaMeteo ICON-2I</a>, CC BY 4.0 · <a href="https://radar.protezionecivile.it/">Dipartimento della Protezione Civile / Radar-DPC</a>, CC BY-SA 4.0 (rappresentazione cromatica adattata).</footer>
-<script src="wind.js?v=0.42"></script>
-<script src="rain.js?v=0.42"></script>
-<script src="scalar.js?v=0.42"></script>
-<script src="timeline.js?v=0.42"></script>
-<script src="radar.js?v=0.42"></script>
+<script src="wind.js?v=0.43"></script>
+<script src="rain.js?v=0.43"></script>
+<script src="scalar.js?v=0.43"></script>
+<script src="timeline.js?v=0.43"></script>
+<script src="radar.js?v=0.43"></script>
 <script>
 const areas={med:[[-6,29],[37,47]],italy:[[6,35],[19,48]],tuscany:[[9.5,42.15],[12.5,44.6]],forecast:[[5.5,41],[15,46.2]]};
 const bounds=[[-7,28],[38,49]];
@@ -25,7 +25,7 @@ let mode='now', area='med', ready=false, model='ECMWF IFS', activeAccum=null;
 const status=document.querySelector('#status');
 async function refreshFreshness(){
  const root='https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/',slot=Math.floor(Date.now()/300000);
- const entries=[['ECMWF','main/data/forecast.json',12],['AROME','arome-live/latest.json',12],['ICON-2I','icon-live/latest.json',24],['Radar-DPC','radar-live/latest.json',2]];
+ const entries=[['ECMWF','ecmwf-live/latest.json',12],['AROME','arome-live/latest.json',12],['ICON-2I','icon-live/latest.json',24],['Radar-DPC','radar-live/latest.json',2]];
  const results=await Promise.all(entries.map(async ([name,path,limit])=>{try{const r=await fetch(root+path+'?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);const p=await r.json();const date=new Date(p.run);if(!Number.isFinite(date.getTime()))throw Error('Invalid run');return {name,label:date.toLocaleString('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),stale:Date.now()-date.getTime()>limit*3600000};}catch(e){return {name,label:'non verificato',stale:true};}}));
  const box=document.querySelector('#freshness');box.replaceChildren();for(const d of results){const t=document.createElement('span');t.textContent=(d.stale?'⚠ ':'')+d.name+' '+d.label+(d.name==='Radar-DPC'?' (acquisizione)':' (run)');box.append(t);}
 }
