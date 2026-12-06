@@ -123,5 +123,5 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
      }catch(e){console.warn('Photon reverse lookup failed',e);applyName(null);}finally{clearTimeout(timeout);}
    },Math.max(150,1100-(Date.now()-lastGeocode)));
  });
- return {start,stop};
+ return {start,stop,resetTime(){selectedTime=null;}};
 };
