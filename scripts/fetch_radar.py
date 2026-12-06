@@ -39,6 +39,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 elif kind=="POH":raw[(raw<0)|(raw>100)]=np.nan
                 elif kind=="VMI":raw[(raw<-40)|(raw>100)]=np.nan
                 else:raw[raw<0]=np.nan
+                rejected=0
+                if kind=="CUM24":
+                    # Conservative gross-error flag, not a meteorological estimate.
+                    suspect=np.isfinite(raw)&(raw>2000)
+                    rejected=int(suspect.sum());raw[suspect]=np.nan
+                    print("QUALITY CUM24 excluded",rejected,"cells > 2000 mm/24h",flush=True)
                 if not np.isfinite(raw).any():raise ValueError("No valid pixels")
                 print("SOURCE",kind,src.shape,src.crs,src.nodata,src.units,src.scales,src.offsets,float(np.nanmin(raw)),float(np.nanmax(raw)),size,flush=True)
                 t,w,h=calculate_default_transform(src.crs,"EPSG:3857",src.width,src.height,*src.bounds)
@@ -51,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     mask=np.isfinite(dst)&(dst>=level)
                     rgba[mask]=[int(color[j:j+2],16) for j in (1,3,5)]+[210]
                 name=kind+".png";Image.fromarray(rgba).save(OUT/name,optimize=True)
-                manifest["products"][kind]=dict(label=label,unit=unit,levels=levels,colors=colors,file=name,time=datetime.fromtimestamp(stamp/1000,timezone.utc).isoformat(),coordinates=[[west,north],[east,north],[east,south],[west,south]],sourceBytes=size,sourceGrid=[src.width,src.height])
+                manifest["products"][kind]=dict(label=label,unit=unit,levels=levels,colors=colors,file=name,time=datetime.fromtimestamp(stamp/1000,timezone.utc).isoformat(),coordinates=[[west,north],[east,north],[east,south],[west,south]],sourceBytes=size,sourceGrid=[src.width,src.height],qualityExcluded=rejected,qualityNote="Valori oltre 2000 mm/24h esclusi per controllo prudenziale; altri artefatti possibili" if kind=="CUM24" else "")
                 print("VALIDATED",kind,(OUT/name).stat().st_size,flush=True)
         except Exception as e:print("FAILED",kind,type(e).__name__,str(e).split("?")[0],flush=True)
 if len(manifest["products"])!=len(PRODUCTS):raise RuntimeError("Incomplete radar snapshot; previous publication retained")
