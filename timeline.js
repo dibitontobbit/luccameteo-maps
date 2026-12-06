@@ -28,7 +28,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    const g={...f,source:bundle.source,run:bundle.run,west:bundle.west,north:bundle.north,dx:bundle.dx,dy:bundle.dy,nx:bundle.nx,ny:bundle.ny};
    if(kind==='Pioggia accumulata'){wind.stop();const a=accumulated(Number(q('[data-acc]').value));if(a){q('[data-date]').textContent=fmt(a.interval_start,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' → '+fmt(a.valid,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});displayGrid={...g,...a};rain.start(displayGrid);}else{rain.stop();status.textContent='Intervallo completo o componente pioggia non disponibile.';}}
    else if(kind==='Vento'){rain.stop();displayGrid=g;wind.start({...g,units:'m/s'});}
-   else if(['Temperature','Nuvolosità','Pressione','Umidità','Raffiche','Neve al suolo'].includes(kind)){wind.stop();rain.stop();if((kind==='Raffiche'&&!f.gust)){scalar.stop();status.textContent=kind+': nessun intervallo precedente disponibile al passo iniziale.';}else{displayGrid=g;scalar.start(kind,g);}}
+   else if(['Temperature','Nuvolosità','Pressione','Umidità','Raffiche','Neve al suolo'].includes(kind)){wind.stop();rain.stop();if((kind==='Raffiche'&&!f.gust)){scalar.stop();status.textContent=kind+': dato non disponibile per questa scadenza.';}else{displayGrid=g;scalar.start(kind,g);}}
    else{wind.stop();if(f.values){displayGrid=g;rain.start({...g,units:'mm/3h'});}else{rain.stop();status.textContent='Precipitazioni: nessun accumulo di 3 ore al passo iniziale.';}}
  }
  function current(){const now=Date.now();let i=0;for(let j=0;j<bundle.frames.length;j++)if(Date.parse(bundle.frames[j].valid)<=now)i=j;return i;}
@@ -49,7 +49,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  async function start(k,upcomingHours=null){
    stop();kind=k;const token=epoch;
    try{
-     const file=['Pressione','Umidità','Raffiche','Neve al suolo'].includes(k)?'atmosphere':(k==='Temperature'||k==='Nuvolosità')?'thermal':'forecast';const slot=Math.floor(Date.now()/300000);const key=file+slot;
+     const file=k==='Raffiche'?'gust':['Pressione','Umidità','Neve al suolo'].includes(k)?'atmosphere':(k==='Temperature'||k==='Nuvolosità')?'thermal':'forecast';const slot=Math.floor(Date.now()/300000);const key=file+slot;
      if(!cache[key]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/'+file+'.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);const g=await r.json();if(g.frames.length!==41||g.frames.at(-1).step!==120)throw Error('Incomplete forecast');cache[key]=g;}
      if(token!==epoch)return;bundle=cache[key];
      el.style.display='block';q('[data-acc]').style.display=k==='Pioggia accumulata'?'inline-block':'none';if(upcomingHours!==null)q('[data-acc]').value=String(upcomingHours);map.resize();setup();
