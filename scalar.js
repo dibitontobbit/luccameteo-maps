@@ -34,7 +34,8 @@ window.createScalarOverlay=function(map,status){
    legend.innerHTML='<strong>'+cfg.name+' · '+cfg.unit+(kind==='Temperature'?' · scala locale dinamica':'')+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v.toLocaleString('it-IT')+'</span>').join('')+'</div>'+(cfg.step?'<div style="margin-top:4px">Area visibile: '+cfg.lo.toFixed(1)+' – '+cfg.hi.toFixed(1)+' °C · passo '+cfg.step+' °C</div>':'');
    legend.style.display='block';
  }
- const contourId='lucca-isobars',centerId='lucca-pressure-centers';
+ const contourId='lucca-isobars',centerId='lucca-pressure-centers',ringId='lucca-isobar-ring-labels';
+ const pressureColor=['interpolate',['linear'],['get','p'],980,'#55aaff',1000,'#83c8ff',1012,'#ffffff',1024,'#ff9b91',1040,'#ff5555'];
  function contours(){
    if(kind!=='Pressione')return;
    const g=grid, a=g.pressure, features=[];
@@ -57,13 +58,34 @@ window.createScalarOverlay=function(map,status){
        joined.push({type:'Feature',properties:{p},geometry:{type:'LineString',coordinates:line}});
      }
    }
+   const ringLabels=[];
+   for(const feature of joined){
+     const line=feature.geometry.coordinates;
+     if(line.length<9||Math.hypot(line[0][0]-line.at(-1)[0],line[0][1]-line.at(-1)[1])>1e-6)continue;
+     const pts=line.slice(0,-1);
+     const cx=pts.reduce((s,q)=>s+q[0],0)/pts.length,cy=pts.reduce((s,q)=>s+q[1],0)/pts.length;
+     const cos=Math.cos(cy*Math.PI/180);
+     for(const angle of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
+       let best=null,score=-Infinity;
+       for(const q of pts){const dx=(q[0]-cx)*cos,dy=q[1]-cy;const n=Math.hypot(dx,dy);if(!n)continue;const v=(dx*Math.cos(angle)+dy*Math.sin(angle))/n;if(v>score){score=v;best=q;}}
+       if(best&&!ringLabels.some(f=>f.properties.p===feature.properties.p&&Math.hypot(f.geometry.coordinates[0]-best[0],f.geometry.coordinates[1]-best[1])<.1))ringLabels.push({type:'Feature',properties:{p:feature.properties.p},geometry:{type:'Point',coordinates:best}});
+     }
+     feature.properties.closed=true;
+   }
    const data={type:'FeatureCollection',features:joined};
    if(map.getSource(contourId))map.getSource(contourId).setData(data);
    else{map.addSource(contourId,{type:'geojson',data});const before=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
      map.addLayer({id:contourId,type:'line',source:contourId,paint:{'line-color':'#ffffff','line-opacity':1,'line-width':1.45}},before);
-     map.addLayer({id:contourId+'-labels',type:'symbol',source:contourId,layout:{'symbol-placement':'line','symbol-spacing':135,'text-field':['concat',['to-string',['get','p']],' hPa'],'text-size':11,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':true,'text-font':(map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'])},paint:{'text-color':'#fff','text-halo-color':'#182027','text-halo-width':1.7}});
+     map.addLayer({id:contourId+'-labels',type:'symbol',source:contourId,filter:['!=',['get','closed'],true],layout:{'symbol-placement':'line','symbol-spacing':105,'text-field':['concat',['to-string',['get','p']],' hPa'],'text-size':13,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':true,'text-font':(map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'])},paint:{'text-color':pressureColor,'text-halo-color':'#111820','text-halo-width':2}});
    }
-   for(const id of [contourId,contourId+'-labels'])map.setLayoutProperty(id,'visibility','visible');
+   const rings={type:'FeatureCollection',features:ringLabels};
+   if(map.getSource(ringId))map.getSource(ringId).setData(rings);
+   else{
+     map.addSource(ringId,{type:'geojson',data:rings});
+     const font=map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'];
+     map.addLayer({id:ringId,type:'symbol',source:ringId,layout:{'text-field':['to-string',['get','p']],'text-font':font,'text-size':13,'text-padding':4,'text-allow-overlap':false,'text-ignore-placement':true},paint:{'text-color':pressureColor,'text-halo-color':'#111820','text-halo-width':2}});
+   }
+   for(const id of [contourId,contourId+'-labels',ringId])map.setLayoutProperty(id,'visibility','visible');
    // Detect separated pressure extrema, not arbitrary red/blue areas.
    const candidates=[],radius=4;
    for(let j=radius;j<g.ny-radius;j++)for(let i=radius;i<g.nx-radius;i++){
@@ -79,13 +101,13 @@ window.createScalarOverlay=function(map,status){
    else{
      map.addSource(centerId,{type:'geojson',data:centers});
      const font=map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'];
-     map.addLayer({id:centerId,type:'symbol',source:centerId,layout:{'text-field':['concat',['case',['==',['get','type'],'H'],'↗ H ↘','↘ L ↗'],'\n',['to-string',['get','p']],' hPa'],'text-font':font,'text-size':18,'text-allow-overlap':false,'text-ignore-placement':true,'text-padding':7},paint:{'text-color':['get','color'],'text-halo-color':'#182027','text-halo-width':2}});
+     map.addLayer({id:centerId,type:'symbol',source:centerId,layout:{'text-field':['concat',['case',['==',['get','type'],'H'],'↗ H ↘','↘ L ↗'],'\n',['to-string',['get','p']],' hPa'],'text-font':font,'text-size':30,'text-allow-overlap':false,'text-ignore-placement':true,'text-padding':7},paint:{'text-color':['get','color'],'text-halo-color':'#182027','text-halo-width':2.8}});
    }
    map.setLayoutProperty(centerId,'visibility','visible');
  }
  function paint(){
    if(!active||!grid)return;
-   if(kind==='Pressione'){if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.innerHTML='<strong>Pressione al livello del mare · hPa</strong><div>Isobare ogni 4 hPa · <span style="color:#ff6464">H alta</span> · <span style="color:#63baff">L bassa</span></div>';legend.style.display='block';return;}
+   if(kind==='Pressione'){if(map.getLayer('lucca-coast'))map.setLayoutProperty('lucca-coast','visibility','none');if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.innerHTML='<strong>Pressione al livello del mare · hPa</strong><div>Isobare ogni 4 hPa · valori blu bassi / rossi alti · <span style="color:#ff6464">H alta</span> · <span style="color:#63baff">L bassa</span></div>';legend.style.display='block';return;}
    const c=map.getCanvas(),W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
    const w=Math.ceil(W/4),h=Math.ceil(H/4);if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
    const img=ctx.createImageData(w,h);
@@ -108,7 +130,7 @@ window.createScalarOverlay=function(map,status){
    }
    updateLegend(cfg);map.triggerRepaint();
  }
- function stop(){epoch++;active=false;if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.style.display='none';for(const l of [contourId,contourId+'-labels',centerId])if(map.getLayer(l))map.setLayoutProperty(l,'visibility','none');}
+ function stop(){epoch++;active=false;if(map.getLayer('lucca-coast'))map.setLayoutProperty('lucca-coast','visibility','visible');if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.style.display='none';for(const l of [contourId,contourId+'-labels',ringId,centerId])if(map.getLayer(l))map.setLayoutProperty(l,'visibility','none');}
  async function start(k,g){
    const token=++epoch;
    try{
