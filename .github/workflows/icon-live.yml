@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/icon-live.yml'
+      - 'scripts/fetch_icon.py'
   schedule:
     - cron: '40 5,17 * * *'
 permissions:
