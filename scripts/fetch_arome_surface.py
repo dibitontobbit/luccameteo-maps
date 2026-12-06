@@ -52,10 +52,10 @@ with tempfile.TemporaryDirectory() as tmp, requests.Session() as session:
         run=base-timedelta(hours=lag)
         print("Trying",run.isoformat(),flush=True)
         if not fetch(session,run,0,path):continue
-        # First integration test: 0 to 12 hours. Extend only after validating output.
+        # Full hourly horizon; publish only a complete run.
         stage=Path(tmp)/"output";stage.mkdir(exist_ok=True)
         frames=[];geo=None
-        for step in range(13):
+        for step in range(52):
             if step and not fetch(session,run,step,path):break
             coords,fields=decode(path)
             if geo is not None and coords!=geo:raise ValueError("Time grid mismatch")
@@ -65,11 +65,11 @@ with tempfile.TemporaryDirectory() as tmp, requests.Session() as session:
                 for key in ("temperature","humidity","u","v"):stream.write(fields[key].tobytes())
             frames.append(dict(step=step,valid=(run+timedelta(hours=step)).isoformat(),file=filename))
             print("Validated hour",step,(stage/filename).stat().st_size,"bytes",flush=True)
-        if len(frames)!=13:continue
+        if len(frames)!=52:continue
         meta=dict(source="Météo-France AROME HD",license="Licence Ouverte 2.0",run=run.isoformat(),**geo,encoding="gzip-int16-le",missing=-32768,fields=["temperature","humidity","u","v"],scales=[10,10,100,100],frames=frames)
         OUT.mkdir(parents=True,exist_ok=True)
         for frame in frames:os.replace(stage/frame["file"],OUT/frame["file"])
         manifest=OUT/"manifest.tmp";manifest.write_text(json.dumps(meta,separators=(",",":")));os.replace(manifest,OUT/"manifest.json")
         print("Published",len(frames),"hourly frames",flush=True)
         raise SystemExit(0)
-raise RuntimeError("No complete 13-frame test; existing data retained")
+raise RuntimeError("No complete 52-frame forecast; existing data retained")
