@@ -34,7 +34,7 @@ window.createScalarOverlay=function(map,status){
    legend.innerHTML='<strong>'+cfg.name+' · '+cfg.unit+(kind==='Temperature'?' · scala locale dinamica':'')+'</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:5px">'+cfg.levels.map((v,i)=>'<span style="border-top:5px solid '+cfg.colors[i]+';padding-top:2px">'+v.toLocaleString('it-IT')+'</span>').join('')+'</div>'+(cfg.step?'<div style="margin-top:4px">Area visibile: '+cfg.lo.toFixed(1)+' – '+cfg.hi.toFixed(1)+' °C · passo '+cfg.step+' °C</div>':'');
    legend.style.display='block';
  }
- const contourId='lucca-isobars';
+ const contourId='lucca-isobars',centerId='lucca-pressure-centers';
  function contours(){
    if(kind!=='Pressione')return;
    const g=grid, a=g.pressure, features=[];
@@ -60,13 +60,32 @@ window.createScalarOverlay=function(map,status){
    const data={type:'FeatureCollection',features:joined};
    if(map.getSource(contourId))map.getSource(contourId).setData(data);
    else{map.addSource(contourId,{type:'geojson',data});const before=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
-     map.addLayer({id:contourId,type:'line',source:contourId,paint:{'line-color':'#ffffff','line-opacity':.88,'line-width':1.2}},before);
-     map.addLayer({id:contourId+'-labels',type:'symbol',source:contourId,layout:{'symbol-placement':'line','symbol-spacing':180,'text-field':['to-string',['get','p']],'text-size':12,'text-font':(map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'])},paint:{'text-color':'#fff','text-halo-color':'#182027','text-halo-width':1.5}},before);
+     map.addLayer({id:contourId,type:'line',source:contourId,paint:{'line-color':'#ffffff','line-opacity':.76,'line-width':1.05}},before);
+     map.addLayer({id:contourId+'-labels',type:'symbol',source:contourId,layout:{'symbol-placement':'line','symbol-spacing':135,'text-field':['concat',['to-string',['get','p']],' hPa'],'text-size':11,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':true,'text-font':(map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'])},paint:{'text-color':'#fff','text-halo-color':'#182027','text-halo-width':1.7}});
    }
    for(const id of [contourId,contourId+'-labels'])map.setLayoutProperty(id,'visibility','visible');
+   // Detect separated pressure extrema, not arbitrary red/blue areas.
+   const candidates=[],radius=4;
+   for(let j=radius;j<g.ny-radius;j++)for(let i=radius;i<g.nx-radius;i++){
+     const v=a[j*g.nx+i];let high=true,low=true,min=v,max=v;
+     for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){const n=a[(j+dy)*g.nx+i+dx];if(n>v)high=false;if(n<v)low=false;min=Math.min(min,n);max=Math.max(max,n);}
+     if(high&&v-min>=1.5)candidates.push({i,j,v,type:'H',strength:v-min});
+     if(low&&max-v>=1.5)candidates.push({i,j,v,type:'B',strength:max-v});
+   }
+   candidates.sort((a,b)=>b.strength-a.strength);
+   const chosen=[];for(const c of candidates){if(chosen.some(x=>Math.hypot(x.i-c.i,x.j-c.j)<10))continue;chosen.push(c);if(chosen.length>=16)break;}
+   const centers={type:'FeatureCollection',features:chosen.map(c=>({type:'Feature',properties:{type:c.type,p:Math.round(c.v),color:c.type==='H'?'#ff6464':'#63baff'},geometry:{type:'Point',coordinates:[g.west+c.i*g.dx,g.north-c.j*g.dy]}}))};
+   if(map.getSource(centerId))map.getSource(centerId).setData(centers);
+   else{
+     map.addSource(centerId,{type:'geojson',data:centers});
+     const font=map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'];
+     map.addLayer({id:centerId,type:'symbol',source:centerId,layout:{'text-field':['concat',['case',['==',['get','type'],'H'],'↗ H ↘','↘ B ↗'],'\n',['to-string',['get','p']],' hPa'],'text-font':font,'text-size':18,'text-allow-overlap':false,'text-ignore-placement':true,'text-padding':7},paint:{'text-color':['get','color'],'text-halo-color':'#182027','text-halo-width':2}});
+   }
+   map.setLayoutProperty(centerId,'visibility','visible');
  }
  function paint(){
    if(!active||!grid)return;
+   if(kind==='Pressione'){if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.innerHTML='<strong>Pressione al livello del mare · hPa</strong><div>Isobare ogni 4 hPa · <span style="color:#ff6464">H alta</span> · <span style="color:#63baff">B bassa</span></div>';legend.style.display='block';return;}
    const c=map.getCanvas(),W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
    const w=Math.ceil(W/4),h=Math.ceil(H/4);if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
    const img=ctx.createImageData(w,h);
@@ -89,7 +108,7 @@ window.createScalarOverlay=function(map,status){
    }
    updateLegend(cfg);map.triggerRepaint();
  }
- function stop(){epoch++;active=false;if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.style.display='none';for(const l of [contourId,contourId+'-labels'])if(map.getLayer(l))map.setLayoutProperty(l,'visibility','none');}
+ function stop(){epoch++;active=false;if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');legend.style.display='none';for(const l of [contourId,contourId+'-labels',centerId])if(map.getLayer(l))map.setLayoutProperty(l,'visibility','none');}
  async function start(k,g){
    const token=++epoch;
    try{
