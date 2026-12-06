@@ -4,7 +4,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  el.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button data-prev aria-label="Indietro">◀</button><button data-play>▶ Play</button><button data-next aria-label="Avanti">▶</button><button data-now>Adesso</button><select data-speed aria-label="Velocità animazione"><option value="2000">0,5×</option><option value="1000" selected>1×</option><option value="500">2×</option><option value="250">4×</option></select><select data-acc aria-label="Periodo di accumulo" style="display:none"><option value="24">24 ore</option><option value="48">48 ore</option><option value="72">72 ore</option></select><strong data-date></strong></div><div data-days style="display:flex;gap:2px;margin-top:8px"></div><input data-range type="range" min="0" max="0" value="0" step="1" aria-label="Orario previsione" style="width:100%;margin:4px 0;accent-color:#176b70"><div data-ticks style="display:flex;justify-content:space-between;font-size:10px"></div>';
  map.getContainer().after(el);
  const q=s=>el.querySelector(s),range=q('[data-range]'),play=q('[data-play]');
- let bundle=null,cache={},index=0,kind=null,timer=null,epoch=0,selectedTime=null,displayGrid=null,gustWind=null;
+ let bundle=null,cache={},index=0,kind=null,timer=null,epoch=0,selectedTime=null,displayGrid=null,gustWind=null,quickHours=null;
  const pointPopup=new maplibregl.Popup({closeButton:true,closeOnClick:false,maxWidth:'260px'});
  const fmt=(s,opts)=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',...opts});
  function pause(){clearInterval(timer);timer=null;play.textContent='▶ Play';}
@@ -35,7 +35,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  function current(){const now=Date.now();let i=0;for(let j=0;j<bundle.frames.length;j++)if(Date.parse(bundle.frames[j].valid)<=now)i=j;return i;}
  function upcomingIndex(){const now=Date.now();return bundle.frames.findIndex(f=>Date.parse(f.valid)>=now);}
  function lastIndex(){if(kind==='Raffiche')return Math.max(0,bundle.frames.findLastIndex(f=>f.gust));return bundle.frames.length-1-(kind==='Pioggia accumulata'?Number(q('[data-acc]').value)/3:0);}
- function choose(i){index=Math.max(0,Math.min(lastIndex(),i));render();}
+ function choose(i){pointPopup.remove();index=Math.max(0,Math.min(lastIndex(),i));render();}
  function setup(){
    range.max=lastIndex();
    const days=q('[data-days]');days.replaceChildren();let groups=[];
@@ -43,18 +43,18 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    for(const g of groups){const b=document.createElement('button');b.style.cssText='flex:'+ (g.end-g.start+1)+';padding:3px 1px;font-size:11px;min-width:0';b.textContent=fmt(bundle.frames[g.start].valid,{weekday:'short',day:'numeric'});b.dataset.start=g.start;b.dataset.end=g.end;b.onclick=()=>{pause();choose(g.start);};days.append(b);}
    const ticks=q('[data-ticks]');ticks.replaceChildren();bundle.frames.slice(0,lastIndex()+1).forEach((f,i)=>{const t=document.createElement('span');t.style.cssText='flex:1;text-align:center;border-left:1px solid #aebbbc;min-width:0;overflow:hidden';t.textContent=i%2===0?fmt(f.valid,{hour:'2-digit',hourCycle:'h23'}):'·';t.title=fmt(f.valid,{dateStyle:'short',timeStyle:'short'});ticks.append(t);});
  }
- function toggle(){if(timer){pause();return;}if(!bundle)return;if(index===lastIndex())choose(current());play.textContent='Ⅱ Pausa';timer=setInterval(()=>{if(index>=lastIndex()){pause();return;}choose(index+1);},Number(q('[data-speed]').value));}
+ function toggle(){if(quickHours!==null)return;if(timer){pause();return;}if(!bundle)return;if(index===lastIndex())choose(current());play.textContent='Ⅱ Pausa';timer=setInterval(()=>{if(index>=lastIndex()){pause();return;}choose(index+1);},Number(q('[data-speed]').value));}
  q('[data-acc]').onchange=()=>{pause();setup();choose(index);};
  play.onclick=toggle;q('[data-speed]').onchange=()=>{if(timer){pause();toggle();}};range.oninput=()=>{pause();choose(Number(range.value));};q('[data-prev]').onclick=()=>{pause();choose(index-1);};q('[data-next]').onclick=()=>{pause();choose(index+1);};q('[data-now]').onclick=()=>{pause();choose(current());};
- function stop(){displayGrid=null;pointPopup.remove();epoch++;pause();kind=null;el.style.display='none';map.resize();}
+ function stop(){quickHours=null;displayGrid=null;pointPopup.remove();epoch++;pause();kind=null;el.style.display='none';map.resize();}
  async function start(k,upcomingHours=null){
-   stop();kind=k;const token=epoch;
+   stop();kind=k;quickHours=upcomingHours;const token=epoch;
    try{
      const file=k==='Raffiche'?'gust':['Pressione','Umidità','Neve al suolo'].includes(k)?'atmosphere':(k==='Temperature'||k==='Nuvolosità')?'thermal':'forecast';const slot=Math.floor(Date.now()/300000);const key=file+slot;
      if(!cache[key]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/'+file+'.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);const g=await r.json();if(g.frames.length!==41||g.frames.at(-1).step!==120)throw Error('Incomplete forecast');cache[key]=g;}
      if(token!==epoch)return;bundle=cache[key];
      gustWind=null;if(k==='Raffiche'){try{const wk='forecast'+slot;if(!cache[wk]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/forecast.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);cache[wk]=await r.json();}if(token!==epoch)return;gustWind=cache[wk];}catch(e){if(token!==epoch)return;console.warn('Wind direction unavailable for gusts',e);}}
-     el.style.display='block';q('[data-acc]').style.display=k==='Pioggia accumulata'?'inline-block':'none';if(upcomingHours!==null)q('[data-acc]').value=String(upcomingHours);map.resize();setup();
+     el.style.display=upcomingHours!==null?'none':'block';q('[data-acc]').style.display=k==='Pioggia accumulata'?'inline-block':'none';if(upcomingHours!==null)q('[data-acc]').value=String(upcomingHours);map.resize();setup();
      index=selectedTime===null?current():bundle.frames.reduce((best,f,i)=>Math.abs(Date.parse(f.valid)-selectedTime)<Math.abs(Date.parse(bundle.frames[best].valid)-selectedTime)?i:best,0);
      if(upcomingHours!==null){const next=upcomingIndex();if(next<0||next>lastIndex()){rain.stop();status.textContent='Previsione delle prossime '+upcomingHours+' ore non disponibile integralmente dal run corrente.';return;}choose(next);}else choose(index);
    }catch(e){if(token!==epoch)return;console.warn(e);if(k==='Vento')wind.start();else if(k==='Precipitazioni')rain.start();else status.textContent='Dati '+k+' non ancora disponibili.';}
