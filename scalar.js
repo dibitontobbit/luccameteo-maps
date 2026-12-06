@@ -76,14 +76,14 @@ window.createScalarOverlay=function(map,status){
    if(map.getSource(contourId))map.getSource(contourId).setData(data);
    else{map.addSource(contourId,{type:'geojson',data});const before=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
      map.addLayer({id:contourId,type:'line',source:contourId,paint:{'line-color':'#ffffff','line-opacity':1,'line-width':1.45}},before);
-     map.addLayer({id:contourId+'-labels',type:'symbol',source:contourId,filter:['!=',['get','closed'],true],layout:{'symbol-placement':'line','symbol-spacing':105,'text-field':['concat',['to-string',['get','p']],' hPa'],'text-size':13,'text-padding':3,'text-allow-overlap':false,'text-ignore-placement':true,'text-font':(map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'])},paint:{'text-color':pressureColor,'text-halo-color':'#111820','text-halo-width':2}});
+     map.addLayer({id:contourId+'-labels',type:'symbol',source:contourId,filter:['!=',['get','closed'],true],layout:{'symbol-placement':'line','symbol-spacing':105,'text-field':['concat',['to-string',['get','p']],' hPa'],'text-size':13,'text-padding':6,'text-allow-overlap':false,'text-ignore-placement':false,'text-font':(map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'])},paint:{'text-color':pressureColor,'text-halo-color':'#111820','text-halo-width':2}});
    }
    const rings={type:'FeatureCollection',features:ringLabels};
    if(map.getSource(ringId))map.getSource(ringId).setData(rings);
    else{
      map.addSource(ringId,{type:'geojson',data:rings});
      const font=map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'];
-     map.addLayer({id:ringId,type:'symbol',source:ringId,layout:{'text-field':['to-string',['get','p']],'text-font':font,'text-size':13,'text-padding':4,'text-allow-overlap':false,'text-ignore-placement':true},paint:{'text-color':pressureColor,'text-halo-color':'#111820','text-halo-width':2}});
+     map.addLayer({id:ringId,type:'symbol',source:ringId,layout:{'text-field':['to-string',['get','p']],'text-font':font,'text-size':13,'text-padding':6,'text-allow-overlap':false,'text-ignore-placement':false},paint:{'text-color':pressureColor,'text-halo-color':'#111820','text-halo-width':2}});
    }
    for(const id of [contourId,contourId+'-labels',ringId])map.setLayoutProperty(id,'visibility','visible');
    // Detect separated pressure extrema, not arbitrary red/blue areas.
@@ -101,7 +101,7 @@ window.createScalarOverlay=function(map,status){
    else{
      map.addSource(centerId,{type:'geojson',data:centers});
      const font=map.getStyle().layers.find(l=>l.type==='symbol'&&Array.isArray(l.layout?.['text-font'])&&l.layout['text-font'].every(x=>typeof x==='string'))?.layout['text-font']||['Noto Sans Regular'];
-     map.addLayer({id:centerId,type:'symbol',source:centerId,layout:{'text-field':['concat',['case',['==',['get','type'],'H'],'↗ H ↘','↘ L ↗'],'\n',['to-string',['get','p']],' hPa'],'text-font':font,'text-size':30,'text-allow-overlap':false,'text-ignore-placement':true,'text-padding':7},paint:{'text-color':['get','color'],'text-halo-color':'#182027','text-halo-width':2.8}});
+     map.addLayer({id:centerId,type:'symbol',source:centerId,layout:{'text-field':['concat',['case',['==',['get','type'],'H'],'↗ H ↘','↘ L ↗'],'\n',['to-string',['get','p']],' hPa'],'text-font':font,'text-size':30,'text-allow-overlap':false,'text-ignore-placement':false,'text-padding':7},paint:{'text-color':['get','color'],'text-halo-color':'#182027','text-halo-width':2.8}});
    }
    map.setLayoutProperty(centerId,'visibility','visible');
  }
