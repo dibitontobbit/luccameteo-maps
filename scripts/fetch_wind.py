@@ -6,24 +6,39 @@ import numpy as np
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 from ecmwf.opendata import Client
 
-client = Client(source="aws", model="ifs", resol="0p25")
+
 now = datetime.now(timezone.utc)
 with tempfile.TemporaryDirectory() as tmp:
     path = str(Path(tmp)/"wind.grib2")
     # Prefer the newest available valid time not later than now; allow delayed runs.
     base = now.replace(hour=(now.hour//6)*6, minute=0, second=0, microsecond=0)
     error = None
-    for lag in (0,6,12,18,24):
+    found = False
+    previous = Path("data/wind.json")
+    old = json.loads(previous.read_text()) if previous.exists() else {}
+    for lag in (6,12,18,24):
         run = base-timedelta(hours=lag)
         step = int((now-run).total_seconds()//10800)*3
-        try:
-            client.retrieve(date=run.strftime("%Y%m%d"), time=run.hour, stream="oper", type="fc", step=step, param=["10u","10v"], target=path)
-            break
-        except Exception as exc:
-            error=exc
-            print(f"Unavailable {run.isoformat()} +{step}: {exc}")
-    else:
-        raise RuntimeError("No matching ECMWF run") from error
+        stream = "oper" if run.hour in (0,12) else "scda"
+        if old.get("run")==run.isoformat() and old.get("step")==step:
+            print("Already published; no download needed", flush=True)
+            raise SystemExit(0)
+        for source in ("azure","google","aws","ecmwf"):
+            try:
+                print(f"Trying {source}: {run.isoformat()} +{step} ({stream})",flush=True)
+                client = Client(source=source, model="ifs", resol="0p25", maximum_retries=1, retry_after=3)
+                Path(path).unlink(missing_ok=True)
+                client.retrieve(date=run.strftime("%Y%m%d"), time=run.hour, stream=stream, type="fc", step=step, param=["10u","10v"], target=path)
+                if not Path(path).exists() or Path(path).stat().st_size==0: raise ValueError("Empty download")
+                found=True
+                print(f"Downloaded {Path(path).stat().st_size} bytes from {source}",flush=True)
+                break
+            except Exception as exc:
+                error=exc
+                print(f"Unavailable {source}: {exc}",flush=True)
+        if found: break
+    if not found:
+        raise RuntimeError("No matching ECMWF run; previous data retained") from error
     fields={}
     with open(path,"rb") as f:
         while (gid:=codes_grib_new_from_file(f)) is not None:
