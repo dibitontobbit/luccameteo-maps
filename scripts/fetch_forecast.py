@@ -61,9 +61,15 @@ with tempfile.TemporaryDirectory() as tmp:
                     item=dict(step=step,valid=(run+timedelta(hours=step)).isoformat(),u=np.round(u,2).tolist(),v=np.round(v,2).tolist())
                     if step:
                         p,start=rain[("tp",step)]
-                        if start==0 and step>3: p=p-rain[("tp",step-3)][0]
+                        if start==0 and step>3:
+                            prev,prevstart=rain[("tp",step-3)]
+                            if prevstart!=0: raise ValueError(f"Incompatible accumulation at {step}: previous starts {prevstart}")
+                            p=p-prev
                         elif start not in (0,step-3): raise ValueError("Unexpected accumulation")
-                        if np.min(p)<-0.0001: raise ValueError("Invalid accumulation")
+                        negative=np.minimum(p,0)
+                        print(f"Rain +{step}h: minimum difference {float(np.min(p))*1000:.3f} mm, negative points {int(np.count_nonzero(negative))}",flush=True)
+                        # Quantized cumulative GRIB fields can yield small negative differences.
+                        if np.min(p)<-0.001: raise ValueError(f"Accumulation decrease exceeds 1 mm at +{step}h: {float(np.min(p))*1000:.3f} mm")
                         item["values"]=np.round(np.maximum(p,0)*1000,2).tolist()
                         item["interval_start"]=(run+timedelta(hours=step-3)).isoformat()
                     frames.append(item)
@@ -74,5 +80,6 @@ with tempfile.TemporaryDirectory() as tmp:
                 raise SystemExit(0)
             except Exception as e:
                 print(f"Failed {source}: {e}",flush=True)
+                if isinstance(e, ValueError): raise
                 path.unlink(missing_ok=True)
     raise RuntimeError("No complete forecast; previous bundle retained")
