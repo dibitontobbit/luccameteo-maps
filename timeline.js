@@ -1,5 +1,5 @@
 window.createForecastTimeline=function(map,wind,rain,status,scalar){
- const el=document.createElement('section');
+ const el=document.createElement('section');el.className='forecast-timeline';
  el.style.cssText='padding:8px 12px;background:white;border-bottom:1px solid #d5e0e0;display:none';
  el.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button data-prev aria-label="Indietro">◀</button><button data-play>▶ Play</button><button data-next aria-label="Avanti">▶</button><button data-now>Adesso</button><select data-speed aria-label="Velocità animazione"><option value="2000">0,5×</option><option value="1000" selected>1×</option><option value="500">2×</option><option value="250">4×</option></select><select data-acc aria-label="Periodo di accumulo" style="display:none"><option value="24">24 ore</option><option value="48">48 ore</option><option value="72">72 ore</option></select><strong data-date></strong></div><div data-days style="display:flex;gap:2px;margin-top:8px"></div><input data-range type="range" min="0" max="0" value="0" step="1" aria-label="Orario previsione" style="width:100%;margin:4px 0;accent-color:#176b70"><div data-ticks style="display:flex;justify-content:space-between;font-size:10px"></div>';
  map.getContainer().after(el);
@@ -37,7 +37,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    const f=bundle.frames[index];if(!f)return;
    if(quickHours===null)selectedTime=Date.parse(f.valid);range.value=index;
    q('[data-date]').textContent=fmt(f.valid,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · +'+f.step+'h dal run';
-   for(const b of q('[data-days]').children)b.style.background=index>=Number(b.dataset.start)&&index<=Number(b.dataset.end)?'#b9dedc':'white';
+   for(const b of q('[data-days]').children)b.classList.toggle('active',index>=Number(b.dataset.start)&&index<=Number(b.dataset.end));
    displayGrid=null;
    const g={...f,source:bundle.source,license:bundle.license,run:bundle.run,west:bundle.west,north:bundle.north,dx:bundle.dx,dy:bundle.dy,nx:bundle.nx,ny:bundle.ny};
    if(arome||icon){try{Object.assign(g,await aromeFrame(bundle,f));if(token!==renderEpoch||session!==epoch)return;}catch(e){if(token===renderEpoch&&session===epoch){pause();wind.stop();rain.stop();scalar.stop();status.textContent=bundle.source+': errore caricamento scadenza.';}return;}}
