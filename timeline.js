@@ -4,7 +4,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  el.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button data-prev aria-label="Indietro">◀</button><button data-play>▶ Play</button><button data-next aria-label="Avanti">▶</button><button data-now>Adesso</button><select data-speed aria-label="Velocità animazione"><option value="2000">0,5×</option><option value="1000" selected>1×</option><option value="500">2×</option><option value="250">4×</option></select><select data-acc aria-label="Periodo di accumulo" style="display:none"><option value="24">24 ore</option><option value="48">48 ore</option><option value="72">72 ore</option></select><strong data-date></strong></div><div data-days style="display:flex;gap:2px;margin-top:8px"></div><input data-range type="range" min="0" max="0" value="0" step="1" aria-label="Orario previsione" style="width:100%;margin:4px 0;accent-color:#176b70"><div data-ticks style="display:flex;justify-content:space-between;font-size:10px"></div>';
  map.getContainer().after(el);
  const q=s=>el.querySelector(s),range=q('[data-range]'),play=q('[data-play]');
- let bundle=null,cache={},index=0,kind=null,timer=null,epoch=0,selectedTime=null,displayGrid=null;
+ let bundle=null,cache={},index=0,kind=null,timer=null,epoch=0,selectedTime=null,displayGrid=null,gustWind=null;
  const pointPopup=new maplibregl.Popup({closeButton:true,closeOnClick:false,maxWidth:'260px'});
  const fmt=(s,opts)=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',...opts});
  function pause(){clearInterval(timer);timer=null;play.textContent='▶ Play';}
@@ -28,12 +28,13 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    const g={...f,source:bundle.source,run:bundle.run,west:bundle.west,north:bundle.north,dx:bundle.dx,dy:bundle.dy,nx:bundle.nx,ny:bundle.ny};
    if(kind==='Pioggia accumulata'){wind.stop();const a=accumulated(Number(q('[data-acc]').value));if(a){q('[data-date]').textContent=fmt(a.interval_start,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' → '+fmt(a.valid,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});displayGrid={...g,...a};rain.start(displayGrid);}else{rain.stop();status.textContent='Intervallo completo o componente pioggia non disponibile.';}}
    else if(kind==='Vento'){rain.stop();displayGrid=g;wind.start({...g,units:'m/s'});}
-   else if(['Temperature','Nuvolosità','Pressione','Umidità','Raffiche','Neve al suolo'].includes(kind)){wind.stop();rain.stop();if((kind==='Raffiche'&&!f.gust)){scalar.stop();status.textContent=kind+': dato non disponibile per questa scadenza.';}else{displayGrid=g;scalar.start(kind,g);}}
+   else if(kind==='Raffiche'){rain.stop();if(!f.gust){wind.stop();scalar.stop();status.textContent='Raffiche: dato non disponibile per questa scadenza.';}else{const w=gustWind?.frames.find(x=>Date.parse(x.valid)===Date.parse(f.valid));const compatible=w&&Date.parse(gustWind.run)===Date.parse(bundle.run)&&['west','north','dx','dy','nx','ny'].every(k=>gustWind[k]===bundle[k])&&w.u?.length===g.nx*g.ny&&w.v?.length===g.nx*g.ny;displayGrid=g;if(compatible){scalar.stop();displayGrid={...g,u:w.u,v:w.v,gustMode:true};wind.start(displayGrid);}else{wind.stop();scalar.start(kind,g);}}}
+   else if(['Temperature','Nuvolosità','Pressione','Umidità','Neve al suolo'].includes(kind)){wind.stop();rain.stop();if((kind==='Raffiche'&&!f.gust)){scalar.stop();status.textContent=kind+': dato non disponibile per questa scadenza.';}else{displayGrid=g;scalar.start(kind,g);}}
    else{wind.stop();if(f.values){displayGrid=g;rain.start({...g,units:'mm/3h'});}else{rain.stop();status.textContent='Precipitazioni: nessun accumulo di 3 ore al passo iniziale.';}}
  }
  function current(){const now=Date.now();let i=0;for(let j=0;j<bundle.frames.length;j++)if(Date.parse(bundle.frames[j].valid)<=now)i=j;return i;}
  function upcomingIndex(){const now=Date.now();return bundle.frames.findIndex(f=>Date.parse(f.valid)>=now);}
- function lastIndex(){return bundle.frames.length-1-(kind==='Pioggia accumulata'?Number(q('[data-acc]').value)/3:0);}
+ function lastIndex(){if(kind==='Raffiche')return Math.max(0,bundle.frames.findLastIndex(f=>f.gust));return bundle.frames.length-1-(kind==='Pioggia accumulata'?Number(q('[data-acc]').value)/3:0);}
  function choose(i){index=Math.max(0,Math.min(lastIndex(),i));render();}
  function setup(){
    range.max=lastIndex();
@@ -52,6 +53,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
      const file=k==='Raffiche'?'gust':['Pressione','Umidità','Neve al suolo'].includes(k)?'atmosphere':(k==='Temperature'||k==='Nuvolosità')?'thermal':'forecast';const slot=Math.floor(Date.now()/300000);const key=file+slot;
      if(!cache[key]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/'+file+'.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);const g=await r.json();if(g.frames.length!==41||g.frames.at(-1).step!==120)throw Error('Incomplete forecast');cache[key]=g;}
      if(token!==epoch)return;bundle=cache[key];
+     gustWind=null;if(k==='Raffiche'){try{const wk='forecast'+slot;if(!cache[wk]){const r=await fetch('https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/main/data/forecast.json?slot='+slot);if(!r.ok)throw Error('HTTP '+r.status);cache[wk]=await r.json();}if(token!==epoch)return;gustWind=cache[wk];}catch(e){if(token!==epoch)return;console.warn('Wind direction unavailable for gusts',e);}}
      el.style.display='block';q('[data-acc]').style.display=k==='Pioggia accumulata'?'inline-block':'none';if(upcomingHours!==null)q('[data-acc]').value=String(upcomingHours);map.resize();setup();
      index=selectedTime===null?current():bundle.frames.reduce((best,f,i)=>Math.abs(Date.parse(f.valid)-selectedTime)<Math.abs(Date.parse(bundle.frames[best].valid)-selectedTime)?i:best,0);
      if(upcomingHours!==null){const next=upcomingIndex();if(next<0||next>lastIndex()){rain.stop();status.textContent='Previsione delle prossime '+upcomingHours+' ore non disponibile integralmente dal run corrente.';return;}choose(next);}else choose(index);
@@ -70,7 +72,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    const fields={'Temperature':['temperature','°C'],'Nuvolosità':['cloud','%'],'Pressione':['pressure','hPa'],'Umidità':['humidity','%'],'Raffiche':['gust','km/h'],'Neve al suolo':['snow_ground','mm eq. acqua'],'Precipitazioni':['values','mm / 3 h'],'Pioggia accumulata':['values','mm / '+(g.accHours||24)+' h']};
    let value,unit,detail='';
    if(kind==='Vento'){const u=at('u'),v=at('v');if(u===null||v===null)return;value=Math.hypot(u,v)*3.6;unit='km/h';const deg=(Math.atan2(-u,-v)*180/Math.PI+360)%360;detail='Direzione di provenienza: '+['N','NE','E','SE','S','SO','O','NO'][Math.round(deg/45)%8]+' ('+Math.round(deg)+'°)';}
-   else{const [key,label]=fields[kind]||[];value=at(key);unit=label;if(kind==='Precipitazioni'&&value>=.1&&at('snowfall')!==null){const fraction=at('snowfall')/value;detail=fraction>=.8?'Neve prevalente':fraction>=.2?'Pioggia e neve miste':'Pioggia prevalente';}}
+   else{const [key,label]=fields[kind]||[];value=at(key);unit=label;if(kind==='Raffiche'&&g.gustMode){const u=at('u'),v=at('v');if(u!==null&&v!==null&&Math.hypot(u,v)>=.15){const deg=(Math.atan2(-u,-v)*180/Math.PI+360)%360;detail='Direzione stimata dal vento: '+['N','NE','E','SE','S','SO','O','NO'][Math.round(deg/45)%8];}}if(kind==='Precipitazioni'&&value>=.1&&at('snowfall')!==null){const fraction=at('snowfall')/value;detail=fraction>=.8?'Neve prevalente':fraction>=.2?'Pioggia e neve miste':'Pioggia prevalente';}}
    if(value===null||!Number.isFinite(value))return;
    const named=map.queryRenderedFeatures([[e.point.x-65,e.point.y-65],[e.point.x+65,e.point.y+65]]).filter(f=>f.layer?.type==='symbol'&&f.sourceLayer==='place'&&(f.properties?.['name:it']||f.properties?.name)&&f.geometry?.type==='Point');
    named.sort((a,b)=>{const dist=f=>{const p=map.project(f.geometry.coordinates);return Math.hypot(p.x-e.point.x,p.y-e.point.y);};return dist(a)-dist(b);});
