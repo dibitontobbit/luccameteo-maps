@@ -64,7 +64,8 @@ with tempfile.TemporaryDirectory() as tmp:
                     item=dict(step=step,valid=(run+timedelta(hours=step)).isoformat(),pressure=np.round(p,1).tolist(),humidity=np.round(np.clip(rh,0,100)).astype(int).tolist(),snow_ground=np.round(np.maximum(fields[("sd",step)][0],0)*1000,1).tolist())
                     if step:
                         gust,start=extra[("10fg",step)]
-                        if start!=step-3: raise ValueError(f"Unexpected gust interval {start}-{step}")
+                        if not 0<=start<step: raise ValueError(f"Unexpected gust interval {start}-{step}")
+                        item["gust_interval_start"]=(run+timedelta(hours=start)).isoformat()
                         snow,start=extra[("sf",step)]
                         if start==0 and step>3:
                             prev,ps=extra[("sf",step-3)]
