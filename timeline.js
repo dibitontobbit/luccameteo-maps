@@ -16,7 +16,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
      if(!f.values||!f.snowfall||f.values.length!==values.length||f.snowfall.length!==values.length)return null;
      for(let i=0;i<values.length;i++)values[i]+=Math.max(0,f.values[i]-f.snowfall[i]);
    }
-   return {values,interval_start:bundle.frames[index].valid,valid:bundle.frames[index+count].valid,accHours:hours,units:'mm/acc'};
+   return {values,snowfall:null,interval_start:bundle.frames[index].valid,valid:bundle.frames[index+count].valid,accHours:hours,units:'mm/acc'};
  }
  function render(){
    const f=bundle.frames[index];if(!f)return;
