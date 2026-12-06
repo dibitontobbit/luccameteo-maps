@@ -36,9 +36,20 @@ with tempfile.TemporaryDirectory() as tmp:
                             x,y,v=lon[mask],lat[mask],vals[mask]
                             xs=np.unique(np.round(x,6));ys=np.unique(np.round(y,6))[::-1]
                             if len(xs)*len(ys)!=len(v) or not np.isfinite(v).all():raise ValueError("Invalid crop")
-                            temp=v[np.lexsort((x,-y))]-273.15
-                            if temp.min()<-90 or temp.max()>65:raise ValueError("Unexpected temperature")
-                            result=dict(source="Météo-France AROME HD",license="Licence Ouverte 2.0",run=run.isoformat(),west=float(xs[0]),north=float(ys[0]),dx=float(xs[1]-xs[0]),dy=float(ys[0]-ys[1]),nx=len(xs),ny=len(ys),frames=[dict(step=0,valid=run.isoformat(),temperature=np.round(temp,1).tolist())])
+                            units=str(codes_get(gid,"units"))
+                            ordered=v[np.lexsort((x,-y))]
+                            missing=float(codes_get(gid,"missingValue"))
+                            print("Temperature metadata",units,"raw range",float(ordered.min()),float(ordered.max()),"missingValue",missing,"grid",len(xs),len(ys),flush=True)
+                            valid=np.isfinite(ordered)&(ordered!=missing)&(np.abs(ordered)<1e10)
+                            if units in ("K","kelvin"):temp=ordered-273.15
+                            elif units in ("C","degC","°C","Celsius"):temp=ordered.copy()
+                            else:raise ValueError(f"Unknown temperature unit {units}")
+                            valid&=(temp>=-90)&(temp<=65)
+                            print("Valid cells",int(valid.sum()),"of",len(valid),flush=True)
+                            if not valid.any():raise ValueError("No plausible temperature cells")
+                            temp=np.where(valid,temp,np.nan)
+                            if not np.isfinite(temp).any():raise ValueError("Unexpected temperature")
+                            result=dict(source="Météo-France AROME HD",license="Licence Ouverte 2.0",run=run.isoformat(),west=float(xs[0]),north=float(ys[0]),dx=float(xs[1]-xs[0]),dy=float(ys[0]-ys[1]),nx=len(xs),ny=len(ys),frames=[dict(step=0,valid=run.isoformat(),temperature=[round(float(t),1) if np.isfinite(t) else None for t in temp])])
                         finally:codes_release(gid)
                 print("GRIB inventory:",json.dumps(inventory),flush=True)
                 if result is None:raise ValueError("2 m temperature not found")
