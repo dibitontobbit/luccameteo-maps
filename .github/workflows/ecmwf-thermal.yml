@@ -1,12 +1,6 @@
 name: ECMWF thermal and clouds
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'scripts/fetch_thermal.py'
-      - '.github/workflows/ecmwf-thermal.yml'
-  schedule:
-    - cron: '30 7,19 * * *'
 permissions:
   contents: write
 concurrency:
