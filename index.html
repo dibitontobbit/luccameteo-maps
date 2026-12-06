@@ -5,7 +5,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:#eff5f5;color:#18323a}header{padding:14px 18px;background:#173940;color:white;display:flex;justify-content:space-between;align-items:center}h1{font-size:20px;margin:0}small{font-size:12px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;padding:10px;background:white;border-bottom:1px solid #d5e0e0}button,select{font:inherit;border:1px solid #b9cdce;background:white;border-radius:8px;padding:8px 12px;color:#18323a;cursor:pointer}button.active{background:#176b70;color:white;border-color:#176b70}#map{height:calc(100dvh - 190px);min-height:320px;width:100%}#status{padding:10px 15px;font-size:13px}#sources{display:none}footer{padding:8px 15px;font-size:12px;color:#46616a}a{color:inherit}@media(max-width:600px){header{padding:10px}h1{font-size:17px}#map{height:65dvh}}
 </style></head><body>
-<header><h1>Lucca Meteo | Mappe e Radar</h1><small>Prototipo 0.2</small></header>
+<header><h1>Lucca Meteo | Mappe e Radar</h1><small>Prototipo 0.3</small></header>
 <div class="toolbar" aria-label="Modalità"><button id="now" class="active">Situazione attuale</button><button id="forecast">Tendenza</button><span id="sources"><select id="source" aria-label="Fonte previsionale"><option>AROME HD</option><option>Protezione Civile</option></select></span></div>
 <div class="toolbar"><span id="areas"><button data-area="med" class="active">Mediterraneo</button> <button data-area="italy">Italia</button> <button data-area="tuscany">Toscana</button></span><select id="layer" aria-label="Livello meteorologico"><option value="base">Solo rilievi</option><option>Vento</option><option>Precipitazioni</option><option>Nuvolosità</option><option>Temperature</option><option>Neve</option><option>Pressione</option><option>Raffiche</option><option>Umidità</option></select></div>
 <div id="map" aria-label="Mappa geografica"></div><div id="status" role="status">Caricamento della cartografia…</div>
@@ -27,9 +27,27 @@ map.on('load',()=>{
      try{map.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:it'],['get','name_it'],['get','name:latin'],['get','name']]);}catch(e){console.warn('Label localization',l.id,e);}
    }
  }
+ // Warm dark land, navy water, high contrast geographic labels.
+ for(const l of map.getStyle().layers){
+   const id=l.id.toLowerCase(), src=(l['source-layer']||'').toLowerCase();
+   try{
+     if(l.type==='background') map.setPaintProperty(l.id,'background-color','#342c28');
+     if(l.type==='fill'){
+       if(src==='water'||/^(water|ocean|lake|river)([-_]|$)/.test(id)) map.setPaintProperty(l.id,'fill-color','#132c42');
+       else if(src==='landcover'||src==='landuse'||src==='park'||/^(land|park|forest|grass|wood|residential|industrial)([-_]|$)/.test(id)) map.setPaintProperty(l.id,'fill-color',/forest|wood|park|grass/.test(id)?'#35382d':'#3b302a');
+     }
+     if(l.type==='line'&&(src==='waterway'||id.includes('waterway'))) map.setPaintProperty(l.id,'line-color','#365a75');
+     if(l.type==='symbol'&&l.layout?.['text-field']){
+       map.setPaintProperty(l.id,'text-color','#f2f3f5');
+       map.setPaintProperty(l.id,'text-halo-color','#182027');
+       map.setPaintProperty(l.id,'text-halo-width',1.25);
+       map.setPaintProperty(l.id,'text-opacity',1);
+     }
+   }catch(e){console.warn('Palette',l.id,e);}
+ }
  const firstLabel=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
  map.addSource('terrain-dem',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15,attribution:'Terrain Tiles / Mapzen'});
- map.addLayer({id:'lucca-hillshade',type:'hillshade',source:'terrain-dem',paint:{'hillshade-exaggeration':0.4,'hillshade-shadow-color':'#101820','hillshade-highlight-color':'#64717b','hillshade-accent-color':'#34434a'}},firstLabel);
+ map.addLayer({id:'lucca-hillshade',type:'hillshade',source:'terrain-dem',paint:{'hillshade-exaggeration':0.4,'hillshade-shadow-color':'#171514','hillshade-highlight-color':'#8c8172','hillshade-accent-color':'#4d4239'}},firstLabel);
  ready=true; status.textContent='Cartografia di prova. I livelli meteorologici saranno collegati nelle prossime fasi.';
  showArea('med');
 });
