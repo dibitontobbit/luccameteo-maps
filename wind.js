@@ -39,10 +39,10 @@ window.createWindOverlay=function(map,status){
    if(x<0||y<0||x>=g.nx-1||y>=g.ny-1)return null;
    const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=j*g.nx+i;
    const interp=f=>(f[k]*(1-a)+f[k+1]*a)*(1-b)+(f[k+g.nx]*(1-a)+f[k+g.nx+1]*a)*b;
-   if(g.gustMode&&forColor)return [interp(g.gust)];
+   if(g.gustMode&&forColor){const speed=interp(g.gust);return Number.isFinite(speed)?[speed]:null;}
    if(!g.u||!g.v)return null;
    const u=interp(g.u),v=interp(g.v);if(!Number.isFinite(u)||!Number.isFinite(v))return null;
-   if(g.gustMode){const norm=Math.hypot(u,v);if(norm<0.15)return null;const speed=interp(g.gust)/3.6;return [u/norm*speed,v/norm*speed];}
+   if(g.gustMode){const norm=Math.hypot(u,v);if(norm<0.15)return null;const speed=interp(g.gust)/3.6;if(!Number.isFinite(speed))return null;return [u/norm*speed,v/norm*speed];}
    return [u,v];
  }
  function seed(){const p=map.unproject([Math.random()*canvas.width,Math.random()*canvas.height]);return {lon:p.lng,lat:p.lat,age:Math.random()*100};}
@@ -77,11 +77,11 @@ window.createWindOverlay=function(map,status){
      if(!map.getLayer('lucca-hillshade')){await new Promise(resolve=>map.once('load',resolve));if(token!==epoch)return;}const wasActive=active;grid=g;active=true;if(wasActive)paintField();else resize();legend.style.display='block';
      const palette=g.gustMode?['#2869a3','#23a994','#9dc94b','#f4bd38','#f06436','#d54075','#a32fbd']:colors;
      const labels=g.gustMode?['0–20','20–40','40–60','60–80','80–100','100–130','130+']:['0–10','10–20','20–35','35–50','50–75','75+'];
-     legend.innerHTML='<strong>'+(g.gustMode?'Raffiche · km/h':'Vento 10 m · km/h')+'</strong><div style="display:flex;gap:6px;margin-top:5px">'+palette.map((c,i)=>'<span style="border-top:5px solid '+c+';padding-top:2px">'+labels[i]+'</span>').join('')+'</div>'+(g.gustMode?'<div style="margin-top:4px">Direzione stimata dal vento a 10 m</div>':'');
+     legend.innerHTML='<strong>'+(g.gustMode?'Raffiche · km/h':'Vento 10 m · km/h')+'</strong><div style="display:flex;gap:6px;margin-top:5px">'+palette.map((c,i)=>'<span style="border-top:5px solid '+c+';padding-top:2px">'+labels[i]+'</span>').join('')+'</div>'+(g.gustMode?'<div style="margin-top:4px">'+(g.nativeGustDirection?'Direzione dalle componenti della raffica AROME':'Direzione stimata dal vento a 10 m')+'</div>':'');
      const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
-     status.textContent=(g.source||'ECMWF IFS')+' · '+(g.gustMode?'raffica massima · direzione stimata dal vento · '+(g.gust_interval_start?fmt(g.gust_interval_start)+' – ':'validità '):'stima modellistica vento a 10 m · validità ')+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · '+(g.license||'CC BY 4.0')+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
+     status.textContent=(g.source||'ECMWF IFS')+' · '+(g.gustMode?'raffica massima · '+(g.nativeGustDirection?'direzione dalle componenti AROME':'direzione stimata dal vento')+' · '+(g.gust_interval_start?fmt(g.gust_interval_start)+' – ':'validità '):'stima modellistica vento a 10 m · validità ')+fmt(g.valid)+' · emissione '+fmt(g.run)+' (ora italiana) · '+(g.license||'CC BY 4.0')+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
      if(!wasActive)frame=requestAnimationFrame(draw);
-   }catch(e){if(token===epoch)status.textContent='Dati ECMWF non disponibili: prima acquisizione non ancora completata o errore di rete.';}
+   }catch(e){if(token===epoch)status.textContent='Dati '+(supplied?.source||'ECMWF')+' non disponibili: prima acquisizione non ancora completata o errore di rete.';}
  }
  map.on('resize',resize);map.on('movestart',()=>{field.style.visibility='hidden';});map.on('moveend',()=>{if(active){paintField();}});return {start,stop};
 };
