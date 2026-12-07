@@ -1,0 +1,50 @@
+name: Marine browser audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'marine/**'
+      - '.github/workflows/marine-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Test live marine layers on desktop and phone
+        run: |
+          python -m http.server 8765 >/tmp/marine-server.log 2>&1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          try {
+            for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+              const page=await browser.newPage({viewport});
+              page.on('pageerror',e=>console.log('PAGE ERROR',e.message));
+              page.on('requestfailed',r=>console.log('REQUEST FAILED',r.url(),r.failure()));
+              await page.goto('http://127.0.0.1:8765/marine/',{waitUntil:'domcontentloaded'});
+              for(const i of [0,2,8,11]){
+                const response=page.waitForResponse(r=>r.url().includes('REQUEST=GetTile')&&r.status()===200&&r.headers()['content-type']?.includes('image/png'),{timeout:60000});
+                if(i!==0)await page.selectOption('#layer',String(i));
+                await response;
+                await page.waitForFunction(()=>!document.querySelector('#time').disabled&&document.querySelector('#status').textContent==='',{timeout:60000});
+                await page.waitForTimeout(1000);
+                console.log('PASS',viewport.width,i,await page.locator('#date').textContent());
+                await page.screenshot({path:'marine-'+viewport.width+'-'+i+'.png'});
+              }
+              await page.close();
+            }
+          }finally{await browser.close();}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marine-screenshots
+          path: marine-*.png
+          retention-days: 1
