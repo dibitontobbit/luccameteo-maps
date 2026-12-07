@@ -21,11 +21,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install copernicusmarine numpy
+      - run: pip install requests netCDF4 numpy matplotlib
       - run: python -u marine/fetch_vectors.py
-        env:
-          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
-          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
       - name: Publish isolated latest vector snapshot
         run: |
           set -euo pipefail
