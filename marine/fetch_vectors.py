@@ -1,46 +1,67 @@
-import copernicusmarine as cm
-import numpy as np, json, gzip
+"""Public WW3 mesh, interpolated only inside native wet triangles."""
+import requests,re,tempfile,json,gzip
+import numpy as np
+import netCDF4 as nc
+import matplotlib.tri as tri
 from pathlib import Path
-from datetime import datetime,timezone,timedelta
+from datetime import datetime,timezone
 out=Path("marine-vectors");out.mkdir(exist_ok=True)
-now=datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0)
-start=now-timedelta(hours=3);end=now+timedelta(days=5)
-manifest={}
-specs=[("current","cmems_mod_med_phy-cur_anfc_4.2km-2D_PT1H-m",["uo","vo"]),("wave","cmems_mod_med_wav_anfc_4.2km_PT1H-i",["VMDR","VTM02","VHM0","VMDR_WW","VTM01_WW","VHM0_WW","VMDR_SW1","VTM01_SW1","VHM0_SW1","VMDR_SW2","VTM01_SW2","VHM0_SW2"])]
-for kind,dataset,variables in specs:
-    ds=cm.open_dataset(dataset_id=dataset,variables=variables,minimum_longitude=-6,maximum_longitude=37,minimum_latitude=30,maximum_latitude=46,start_datetime=start.isoformat(),end_datetime=end.isoformat())
-    if "depth" in ds.dims:ds=ds.isel(depth=0)
-    ds=ds.sortby("longitude").sortby("latitude",ascending=False)
-    # retain approximately 8 km resolution, with native land mask
-    ds=ds.isel(longitude=slice(None,None,2),latitude=slice(None,None,2))
-    x=ds.longitude.values;y=ds.latitude.values
-    assert len(x)>100 and len(y)>100
-    dx=float(np.median(np.diff(x)));dy=float(np.median(-np.diff(y)))
-    assert np.allclose(np.diff(x),dx,atol=1e-4) and np.allclose(-np.diff(y),dy,atol=1e-4)
+root="https://meteohub.agenziaitaliameteo.it/nwp/ww3/"
+session=requests.Session()
+def get(url):
+    r=session.get(url,timeout=90);r.raise_for_status();return r
+runs=sorted(set(re.findall(r'href=["\'](\d{10})/',get(root).text)))
+assert runs
+run=runs[-1]
+with tempfile.TemporaryDirectory() as tmp:
+    def download(field):
+        p=Path(tmp)/(field+".nc")
+        with session.get(f"{root}{run}/{field}/ww3_{run}_surface-0.nc",stream=True,timeout=90) as r:
+            r.raise_for_status()
+            with p.open("wb") as f:
+                for chunk in r.iter_content(1024*1024):f.write(chunk)
+        return nc.Dataset(p)
+    def array(a):return np.ma.asarray(a,dtype=float).filled(np.nan)
+    with download("LATITUDE") as d:lat=array(d["latitude"][:])
+    with download("LONGITUDE") as d:lon=array(d["longitude"][:])
+    with download("TRI") as d:
+        candidates=[v for v in d.variables.values() if v.ndim==2 and 3 in v.shape]
+        assert len(candidates)==1
+        faces=np.asarray(candidates[0][:],dtype=int)
+        if faces.shape[1]!=3:faces=faces.T
+        assert faces.min()==1 and faces.max()<=len(lon)
+        faces-=1
+    mesh=tri.Triangulation(lon,lat,faces)
+    dx=dy=.08;west=-7.12;north=45.84
+    xs=np.arange(west,36.3,dx);ys=np.arange(north,30.2,-dy)
+    X,Y=np.meshgrid(xs,ys)
+    finder=mesh.get_trifinder();idx=finder(X,Y);wet=idx>=0
+    nodes=faces[idx[wet]]
+    ax,bx,cx=lon[nodes].T;ay,by,cy=lat[nodes].T
+    px=X[wet];py=Y[wet];den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy)
+    a=((by-cy)*(px-cx)+(cx-bx)*(py-cy))/den;b=((cy-ay)*(px-cx)+(ax-cx)*(py-cy))/den
+    weights=np.stack([a,b,1-a-b],axis=1)
+    assert np.isfinite(weights).all()
+    def pack(v):
+        q=np.full(X.shape,-32768,dtype="<i2")
+        values=(v[nodes]*weights).sum(axis=1)
+        good=np.isfinite(values)&(np.abs(values)<100)
+        q[wet]=np.where(good,np.rint(np.nan_to_num(values)*100),-32768).astype("<i2")
+        return q
     frames={}
-    for i,t in enumerate(ds.time.values):
-        d=ds.isel(time=i).load()
-        fields=[]
-        if kind=="current":
-            fields=[(d.uo,d.vo)]
-        else:
-            for suf,period in [("","VTM02"),("_WW","VTM01_WW"),("_SW1","VTM01_SW1"),("_SW2","VTM01_SW2")]:
-                direction=np.deg2rad(d["VMDR"+suf]);speed=9.81*d[period]/(4*np.pi)
-                valid=d["VHM0"+suf]>0.01
-                fields.append(((-np.sin(direction)*speed).where(valid),(-np.cos(direction)*speed).where(valid)))
-        packed=[]
-        for u,v in fields:
-            for a in (u,v):
-                a=np.asarray(a.transpose("latitude","longitude").values)
-                ok=np.isfinite(a)&(np.abs(a)<100)
-                b=np.full(a.shape,-32768,dtype="<i2");b[ok]=np.rint(a[ok]*100).astype("<i2")
-                packed.append(b)
-        assert np.any(packed[0]!=-32768)
-        stamp=np.datetime_as_string(t,unit="s")+"Z";name=kind+"-"+str(i)+".bin.gz"
-        with gzip.open(out/name,"wb",compresslevel=5) as f:
-            for b in packed:f.write(b.tobytes())
-        frames[stamp]=name
-    assert len(frames)>=48
-    manifest[kind]=dict(nx=len(x),ny=len(y),west=float(x[0]),north=float(y[0]),dx=dx,dy=dy,frames=frames,fields=["current"] if kind=="current" else ["wave","windsea","swell1","swell2"])
-    print(kind,len(frames),len(x),len(y),flush=True)
-(out/"manifest.json").write_text(json.dumps(manifest,separators=(",",":")))
+    with download("HS") as h,download("DIR") as d,download("T01") as p:
+        times=array(h["time"][:])
+        assert np.array_equal(times,array(d["time"][:])) and np.array_equal(times,array(p["time"][:]))
+        assert d["dir"].standard_name=="sea_surface_wave_from_direction"
+        for i,t in enumerate(times):
+            height=array(h["hs"][i]);direction=np.deg2rad(array(d["dir"][i]));period=array(p["t01"][i])
+            speed=9.81*period/(4*np.pi)
+            speed[~(height>.01)]=np.nan
+            u=pack(-np.sin(direction)*speed);v=pack(-np.cos(direction)*speed)
+            assert np.any(u!=-32768)
+            name=f"wave-{i}.bin.gz"
+            with gzip.open(out/name,"wb",compresslevel=5) as f:f.write(u.tobytes());f.write(v.tobytes())
+            frames[datetime.fromtimestamp(t,timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")]=name
+    manifest={"wave":dict(nx=len(xs),ny=len(ys),west=west,north=north,dx=dx,dy=dy,frames=frames,fields=["wave"],source="ItaliaMeteo WW3",run=run)}
+    (out/"manifest.json").write_text(json.dumps(manifest,separators=(",",":")))
+    print("Validated WW3",run,len(frames),int(wet.sum()),flush=True)
