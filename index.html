@@ -93,6 +93,16 @@ button,select{font-weight:500}
  .map-legend{bottom:calc(59px + var(--timeline-space))!important}
 }
 .marine-link{display:inline-flex;align-items:center;min-height:29px;padding:5px 8px;color:#FACC15;background:var(--control);border:1px solid var(--edge);border-radius:7px;text-decoration:none;pointer-events:auto;font-weight:600;white-space:nowrap}.marine-link:hover{background:rgba(20,35,52,.84)}@media(max-width:600px){.marine-link{font-size:12px;min-height:32px;padding:4px 6px}}
+/* Reserve an independent utility column; keep the marine link fully visible. */
+@media(max-width:600px){
+ #map-tools{right:108px;left:6px;top:6px;min-width:0}
+ #mobile-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%;max-width:100%;gap:4px;align-items:center}
+ #mobile-controls select{width:100%;min-width:0;max-width:none;text-overflow:ellipsis}
+ #mobile-controls .marine-link{justify-self:start;min-width:48px;justify-content:center}
+ #mobile-more{justify-self:end}
+ #utility{width:90px;justify-content:flex-end}
+ .maplibregl-ctrl-top-right{top:42px}
+}
 </style><script src="i18n.js?v=1"></script></head><body>
 <div id="map-tools" aria-label="Comandi mappa"><div id="mobile-controls"><select id="mobile-model" aria-label="Modello meteorologico"><option value="ECMWF IFS">ECMWF</option><option value="AROME HD">AROME HD</option><option value="ICON-2I">ICON-2I</option><option value="Radar-DPC">Protezione Civile</option></select><select id="mobile-layer" aria-label="Fenomeno meteorologico"></select><a class="marine-link" href="marine/" aria-label="Apri la sezione Mari">Mari</a><button id="mobile-more" aria-label="Altri comandi" aria-expanded="false">☰</button></div>
 <div class="toolbar" aria-label="Modalità"><button id="now" class="active">Situazione attuale</button><button id="forecast">Tendenza</button><span id="sources"><button data-model="ECMWF IFS" class="active">ECMWF</button> <button data-model="AROME HD">AROME HD</button> <button data-model="ICON-2I">ICON-2I</button> <button data-model="Radar-DPC">Protezione Civile</button></span><a class="marine-link" href="marine/">Mari</a></div>
