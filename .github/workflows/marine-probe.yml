@@ -61,3 +61,16 @@ jobs:
                   for dim in layer.findall('{*}Dimension'):
                       print('dimension',dim.findtext('{*}Identifier'),dim.findtext('{*}Default'),[v.text for v in dim.findall('{*}Value')][:3])
           PY
+      - name: Inspect tile templates and sample tiles
+        run: |
+          python - <<'PY'
+          import requests,xml.etree.ElementTree as E
+          root='https://wmts.marine.copernicus.eu/teroWmts/'
+          for d in ['MEDSEA_ANALYSISFORECAST_WAV_006_017/cmems_mod_med_wav_anfc_4.2km_PT1H-i_202311','MEDSEA_ANALYSISFORECAST_PHY_006_013/cmems_mod_med_phy-cur_anfc_4.2km-2D_PT1H-m_202611','MEDSEA_ANALYSISFORECAST_PHY_006_013/cmems_mod_med_phy-tem_anfc_4.2km-2D_PT1H-m_202511']:
+              x=E.fromstring(requests.get(root+d,params={'request':'GetCapabilities','service':'WMTS'},timeout=30).content)
+              for m in x.findall('.//{*}TileMatrixSet'):
+                  if m.find('{*}TileMatrix') is not None: print('MATRIX',m.findtext('{*}Identifier'),E.tostring(m.find('{*}TileMatrix'),encoding='unicode')[:1000])
+              for l in x.findall('.//{*}Layer'):
+                  if l.findtext('{*}Identifier').split('/')[-1] not in ['VHM0','VMDR','VTM02','sea_water_velocity','thetao','uo','vo']:continue
+                  print('DETAIL',E.tostring(l,encoding='unicode')[:12000])
+          PY
