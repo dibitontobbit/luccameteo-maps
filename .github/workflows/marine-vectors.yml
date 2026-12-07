@@ -1,0 +1,46 @@
+name: Marine vectors live
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/marine-vectors.yml'
+      - 'marine/fetch_vectors.py'
+  schedule:
+    - cron: '38 5,13,21 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: marine-vectors-live
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install copernicusmarine numpy
+      - run: python -u marine/fetch_vectors.py
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+      - name: Publish isolated latest vector snapshot
+        run: |
+          set -euo pipefail
+          branch=marine-vectors-live
+          old=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          stage=$(mktemp -d)
+          cp -a marine-vectors "$stage/"
+          git -C "$stage" init -q
+          git -C "$stage" config user.name "github-actions[bot]"
+          git -C "$stage" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$stage" add marine-vectors
+          git -C "$stage" commit -qm "Marine vectors snapshot"
+          snapshot=$(git -C "$stage" rev-parse HEAD)
+          printf '{"commit":"%s"}' "$snapshot" > "$stage/latest.json"
+          git -C "$stage" add latest.json
+          git -C "$stage" commit -qm "Point to immutable marine vector snapshot"
+          git fetch "$stage" HEAD:refs/marine-publication/candidate
+          git push --force-with-lease="refs/heads/$branch:$old" origin "refs/marine-publication/candidate:refs/heads/$branch"
