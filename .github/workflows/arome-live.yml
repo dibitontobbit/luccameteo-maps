@@ -6,6 +6,8 @@ on:
       - '.github/workflows/arome-live.yml'
   schedule:
     - cron: '25 5,11,17,23 * * *'
+    # Recovery attempts after each primary slot; same-run publication remains blocked.
+    - cron: '47 7,13,19,1 * * *'
 permissions:
   contents: write
 concurrency:
