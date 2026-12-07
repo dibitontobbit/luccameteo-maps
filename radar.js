@@ -18,7 +18,7 @@ window.createRadarOverlay=function(map,status){
  const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-top:5px';
  d.levels.forEach((v,i)=>{const a=document.createElement('span');a.style.borderTop='5px solid '+d.colors[i];a.textContent=String(v);row.append(a)});legend.append(row);map.getContainer().append(legend);
  if(d.qualityNote){const note=document.createElement('div');note.textContent=d.qualityNote+' · '+d.qualityExcluded+' celle';note.style.cssText='max-width:320px;font-size:10px;margin-top:4px';legend.append(note);}
- const date=new Date(d.time);status.textContent='Radar-DPC · '+d.label+' · rilevazione '+date.toLocaleString('it-IT',{timeZone:'Europe/Rome'})+' · aggiornamento orario · CC BY-SA 4.0'+(Date.now()-date.getTime()>2*3600000?' · dato non recente':'')+(d.qualityExcluded?' · '+d.qualityExcluded+' celle anomale escluse':'');
+ const date=new Date(d.time);status.textContent='Radar-DPC · '+d.label+' · rilevazione '+date.toLocaleString(window.luccaLocale||'it-IT',{timeZone:'Europe/Rome'})+' · aggiornamento orario · CC BY-SA 4.0'+(Date.now()-date.getTime()>2*3600000?' · dato non recente':'')+(d.qualityExcluded?' · '+d.qualityExcluded+' celle anomale escluse':'');
  }catch(e){if(token===epoch)status.textContent='Protezione Civile: dati non disponibili o acquisizione non ancora completata.';console.warn(e);}
  }
  return {start,stop};
