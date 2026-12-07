@@ -99,7 +99,7 @@ window.createRainOverlay=function(map,status){
      if(!map.getLayer('lucca-hillshade')){await new Promise(resolve=>map.once('load',resolve));if(token!==epoch)return;}
      grid=g;levels=g.accHours?accLevels:shortLevels;active=true;paint();updateLegend(g);legend.style.display='block';
      let key=legend.querySelector('.phase-key');if(!key){key=document.createElement('div');key.className='phase-key';key.style.marginTop='5px';legend.appendChild(key);}key.textContent=g.accHours?'Colori: pioggia liquida · ❄ neve prevalente in tutti gli intervalli piovosi':g.snowfall?'Scala colori: pioggia · rosa 💧❄ mista · lilla ❄ neve prevalente'+(g.graupel?' · pallini: graupel significativo':''):'Tipo di precipitazione non disponibile';
-     const fmt=s=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
+     const fmt=s=>new Date(s).toLocaleString(window.luccaLocale||'it-IT',{timeZone:'Europe/Rome',dateStyle:'short',timeStyle:'short'});
      status.textContent=(g.source||'ECMWF IFS')+' · '+(g.accHours?'pioggia cumulata '+g.accHours+' h':'precipitazione modellistica accumulata')+' · '+fmt(g.interval_start)+' – '+fmt(g.valid)+' (ora italiana) · NON radar · '+(g.license||'CC BY 4.0')+(Date.now()-Date.parse(g.valid)>9*3600000?' · dato non recente':'');
    }catch(e){if(token===epoch){active=false;hide();legend.style.display='none';status.textContent='Dati precipitazioni non disponibili.';}console.warn(e);}
  }
