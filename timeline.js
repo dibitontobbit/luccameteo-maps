@@ -8,7 +8,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
  const geocodeCache=new Map();let geocodeTimer=null,geocodeEpoch=0,geocodeAbort=null,lastGeocode=0;
  function cancelGeocode(){geocodeEpoch++;clearTimeout(geocodeTimer);geocodeAbort?.abort();}
  const pointPopup=new maplibregl.Popup({closeButton:true,closeOnClick:false,maxWidth:'260px'});
- const fmt=(s,opts)=>new Date(s).toLocaleString('it-IT',{timeZone:'Europe/Rome',...opts});
+ const fmt=(s,opts)=>new Date(s).toLocaleString(window.luccaLocale||'it-IT',{timeZone:'Europe/Rome',...opts});
  function pause(){clearInterval(timer);timer=null;play.textContent='▶ Play';}
  function accumulated(hours){
    const count=hours/3;
@@ -88,8 +88,8 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    const lon=e.lngLat.lng,lat=e.lngLat.lat,at=field=>pointValue(g,field,lon,lat);
    const fields={'Temperature':['temperature','°C'],'Nuvolosità':['cloud','%'],'Pressione':['pressure','hPa'],'Umidità':['humidity','%'],'Raffiche':['gust','km/h'],'Neve al suolo':['snow_ground','mm eq. acqua'],'Precipitazioni':['values',g.units==='mm/1h'?'mm / 1 h':'mm / 3 h'],'Pioggia accumulata':['values','mm / '+(g.accHours||24)+' h']};
    let value,unit,detail='';
-   if(kind==='Vento'){const u=at('u'),v=at('v');if(u===null||v===null)return;value=Math.hypot(u,v)*3.6;unit='km/h';const deg=(Math.atan2(-u,-v)*180/Math.PI+360)%360;detail='Direzione di provenienza: '+['N','NE','E','SE','S','SO','O','NO'][Math.round(deg/45)%8]+' ('+Math.round(deg)+'°)';}
-   else{const [key,label]=fields[kind]||[];value=at(key);unit=label;if(kind==='Raffiche'&&g.gustMode){const u=at('u'),v=at('v');if(u!==null&&v!==null&&Math.hypot(u,v)>=.15){const deg=(Math.atan2(-u,-v)*180/Math.PI+360)%360;detail=(g.nativeGustDirection?'Direzione stimata dalle componenti massime AROME: ':'Direzione stimata dal vento: ')+['N','NE','E','SE','S','SO','O','NO'][Math.round(deg/45)%8];}}if(kind==='Neve al suolo'&&icon){const depth=at('snow_depth');if(depth!==null)detail='Altezza manto: '+(depth*100).toFixed(0)+' cm';}if(kind==='Nuvolosità'&&arome){const parts=[['Basse','cloud_low'],['Medie','cloud_mid'],['Alte','cloud_high']].map(([label,key])=>{const v=at(key);return label+': '+(v===null?'n.d.':Math.round(v)+'%');});detail='Totale stimato · '+parts.join(' · ');}if(kind==='Precipitazioni'&&value>=.1&&at('snowfall')!==null){const fraction=at('snowfall')/value;const gr=at('graupel');if(gr!==null){const snow=at('snowfall'),liquid=Math.max(0,value-snow-gr);detail='Pioggia: '+liquid.toFixed(1)+' mm · Neve: '+snow.toFixed(1)+' mm eq. acqua · Graupel: '+gr.toFixed(1)+' mm eq. acqua';}else{detail=fraction>=.8?'Neve prevalente':fraction>=.2?'Pioggia e neve miste':'Pioggia prevalente';}}}
+   if(kind==='Vento'){const u=at('u'),v=at('v');if(u===null||v===null)return;value=Math.hypot(u,v)*3.6;unit='km/h';const deg=(Math.atan2(-u,-v)*180/Math.PI+360)%360;detail='Direzione di provenienza: '+(window.luccaLanguage==='en'?['N','NE','E','SE','S','SW','W','NW']:['N','NE','E','SE','S','SO','O','NO'])[Math.round(deg/45)%8]+' ('+Math.round(deg)+'°)';}
+   else{const [key,label]=fields[kind]||[];value=at(key);unit=label;if(kind==='Raffiche'&&g.gustMode){const u=at('u'),v=at('v');if(u!==null&&v!==null&&Math.hypot(u,v)>=.15){const deg=(Math.atan2(-u,-v)*180/Math.PI+360)%360;detail=(g.nativeGustDirection?'Direzione stimata dalle componenti massime AROME: ':'Direzione stimata dal vento: ')+(window.luccaLanguage==='en'?['N','NE','E','SE','S','SW','W','NW']:['N','NE','E','SE','S','SO','O','NO'])[Math.round(deg/45)%8];}}if(kind==='Neve al suolo'&&icon){const depth=at('snow_depth');if(depth!==null)detail='Altezza manto: '+(depth*100).toFixed(0)+' cm';}if(kind==='Nuvolosità'&&arome){const parts=[['Basse','cloud_low'],['Medie','cloud_mid'],['Alte','cloud_high']].map(([label,key])=>{const v=at(key);return label+': '+(v===null?'n.d.':Math.round(v)+'%');});detail='Totale stimato · '+parts.join(' · ');}if(kind==='Precipitazioni'&&value>=.1&&at('snowfall')!==null){const fraction=at('snowfall')/value;const gr=at('graupel');if(gr!==null){const snow=at('snowfall'),liquid=Math.max(0,value-snow-gr);detail='Pioggia: '+liquid.toFixed(1)+' mm · Neve: '+snow.toFixed(1)+' mm eq. acqua · Graupel: '+gr.toFixed(1)+' mm eq. acqua';}else{detail=fraction>=.8?'Neve prevalente':fraction>=.2?'Pioggia e neve miste':'Pioggia prevalente';}}}
    if(value===null||!Number.isFinite(value))return;
    cancelGeocode();
    const token=geocodeEpoch;
@@ -102,7 +102,7 @@ window.createForecastTimeline=function(map,wind,rain,status,scalar){
    const title=fallback;
    const node=document.createElement('div');node.style.cssText='color:#18323a;font:13px system-ui;line-height:1.5';
    const add=(tag,t)=>{const el=document.createElement(tag);el.textContent=t;node.appendChild(el);return el;};
-   const heading=add('strong',title);add('div',lat.toFixed(3)+'° N · '+lon.toFixed(3)+'° E');const big=add('div',value.toLocaleString('it-IT',{maximumFractionDigits:1})+' '+unit);big.style.cssText='font-size:23px;font-weight:bold';add('div',kind);if(detail)add('div',detail);
+   const heading=add('strong',title);add('div',lat.toFixed(3)+'° N · '+lon.toFixed(3)+'° E');const big=add('div',value.toLocaleString(window.luccaLocale||'it-IT',{maximumFractionDigits:1})+' '+unit);big.style.cssText='font-size:23px;font-weight:bold';add('div',kind);if(detail)add('div',detail);
    add('div',(g.interval_start&&(kind==='Precipitazioni'||kind==='Pioggia accumulata')?fmt(g.interval_start,{dateStyle:'short',timeStyle:'short'})+' → ':'')+fmt(g.valid,{dateStyle:'short',timeStyle:'short'}));
    add('small','Stima '+(g.source||'ECMWF')+' interpolata, non misurazione locale.');
    pointPopup.setLngLat(e.lngLat).setDOMContent(node).addTo(map);
