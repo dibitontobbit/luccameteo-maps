@@ -8,8 +8,13 @@ try {
   await page.goto('http://127.0.0.1:8000/',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>document.querySelector('#status').textContent!=='Caricamento della cartografia…',{timeout:60000});
   for(const [model,layer] of [['ECMWF IFS','Pressione'],['AROME HD','Temperature'],['ICON-2I','Pressione'],['Radar-DPC','TEMP']]){
-   await page.locator('[data-model="'+model+'"]').click();
-   await page.locator(model==='Radar-DPC'?'#radar-layer':'#layer').selectOption(layer);
+   if(width<=600){
+    await page.locator('#mobile-model').selectOption(model);
+    await page.locator('#mobile-layer').selectOption(layer);
+   }else{
+    await page.locator('[data-model="'+model+'"]').click();
+    await page.locator(model==='Radar-DPC'?'#radar-layer':'#layer').selectOption(layer);
+   }
    try {
     await page.waitForFunction(({model,layer})=>{
      const status=document.querySelector('#status')?.textContent||'';
@@ -17,13 +22,19 @@ try {
      const parameter={'Pressione':'Pressione al livello del mare','Temperature':'Temperatura a 2 m','TEMP':'Temperatura osservata interpolata'}[layer];
      return status.startsWith(prefix)&&status.includes(parameter)&&!(/caricamento|errore|non disponibili/i.test(status));
     },{model,layer},{timeout:45000});
-   }catch(e){errors.push(width+' '+model+' did not complete within 45 seconds: '+await page.locator('#status').innerText());}
+   }catch(e){errors.push(width+' '+model+' did not complete within 45 seconds: '+await page.locator('#status').textContent());}
    await page.waitForTimeout(500);
-   const status=await page.locator('#status').innerText();
+   const status=await page.locator('#status').textContent();
    console.log('VIEW',width,model,layer,status);
    if(/non disponibili|errore|non ancora|caricamento/i.test(status))errors.push(width+' '+model+' '+status);
    await page.screenshot({path:'test-results/'+width+'-'+model.replaceAll(' ','-')+'.png'});
   }
+  const marine=page.locator(width<=600?'#mobile-controls .marine-link':'.toolbar .marine-link');
+  await marine.click();
+  await page.waitForURL('**/marine/');
+  await page.waitForFunction(()=>document.querySelector('#time')&&!document.querySelector('#time').disabled,{timeout:60000});
+  await page.locator('a.back').click();
+  await page.waitForURL('**/');
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
   if(overflow)errors.push('Horizontal overflow '+width);
   await page.close();
