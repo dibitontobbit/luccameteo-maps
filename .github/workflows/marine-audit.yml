@@ -26,14 +26,14 @@ jobs:
           try {
             for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
               const page=await browser.newPage({viewport});
-              page.on('pageerror',e=>console.log('PAGE ERROR',e.message));
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
               page.on('requestfailed',r=>console.log('REQUEST FAILED',r.url(),r.failure()));
               await page.goto('http://127.0.0.1:8765/marine/',{waitUntil:'domcontentloaded'});
               for(const i of [0,2,8,11]){
                 const response=page.waitForResponse(r=>r.url().includes('REQUEST=GetTile')&&r.status()===200&&r.headers()['content-type']?.includes('image/png'),{timeout:60000});
                 if(i!==0)await page.selectOption('#layer',String(i));
                 await response;
-                await page.waitForFunction(()=>!document.querySelector('#time').disabled&&document.querySelector('#status').textContent==='',{timeout:60000});
+                await page.waitForFunction(()=>!document.querySelector('#time').disabled&&document.querySelector('#status').textContent==='',null,{timeout:60000});
                 await page.waitForTimeout(1000);
                 console.log('PASS',viewport.width,i,await page.locator('#date').textContent());
                 if(i===11){
@@ -45,8 +45,9 @@ jobs:
                   await page.waitForFunction(()=>document.querySelector('.maplibregl-popup-content')?.textContent.includes('°C'),null,{timeout:30000});
                   console.log('POINT',viewport.width,await page.locator('.maplibregl-popup-content').textContent());
                 }
-                await page.screenshot({path:'marine-'+viewport.width+'-'+i+'.png'});
+                await page.screenshot({path:'marine-'+viewport.width+'-'+i+'.png',timeout:60000,animations:'disabled'});
               }
+              if(errors.length)throw Error(errors.join('; '));
               await page.close();
             }
           }finally{await browser.close();}
