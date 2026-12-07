@@ -1,0 +1,63 @@
+name: Marine source probe
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/marine-probe.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests netCDF4 numpy
+      - name: Inspect real marine source files
+        shell: bash
+        run: |
+          python - <<'PY'
+          import requests,re,tempfile,os
+          import netCDF4 as nc
+          import numpy as np
+          root='https://meteohub.agenziaitaliameteo.it/nwp/ww3/'
+          s=requests.Session()
+          def get(url):
+              r=s.get(url,timeout=90);r.raise_for_status();return r
+          runs=sorted(set(re.findall(r'href="(\d{10})/"',get(root).text)))
+          assert runs, 'No WW3 runs'
+          run=runs[-1]
+          print('Latest listed run:',run,flush=True)
+          for field in ['LATITUDE','LONGITUDE','TRI','HS','DIR','T01']:
+              url=f'{root}{run}/{field}/ww3_{run}_surface-0.nc'
+              with tempfile.NamedTemporaryFile(suffix='.nc') as f:
+                  with s.get(url,stream=True,timeout=90) as response:
+                      response.raise_for_status()
+                      for chunk in response.iter_content(1024*1024): f.write(chunk)
+                  f.flush()
+                  print(field,'bytes',os.path.getsize(f.name),flush=True)
+                  with nc.Dataset(f.name) as ds:
+                      print('dimensions',[(k,len(v)) for k,v in ds.dimensions.items()])
+                      for k,v in ds.variables.items():
+                          print(k,v.dimensions,v.shape, {a:str(v.getncattr(a))[:300] for a in v.ncattrs() if a in ('units','standard_name','long_name','calendar','_FillValue')})
+                          a=np.ma.asarray(v[0] if v.ndim>1 else v[:])
+                          if a.size and np.issubdtype(a.dtype,np.number) and a.count(): print('sample range',a.min(),a.max())
+          PY
+      - name: Inspect Copernicus map capabilities
+        if: always()
+        run: |
+          python - <<'PY'
+          import requests,xml.etree.ElementTree as ET
+          root='https://wmts.marine.copernicus.eu/teroWmts/'
+          for dataset in ['MEDSEA_ANALYSISFORECAST_WAV_006_017/cmems_mod_med_wav_anfc_4.2km_PT1H-i_202311','MEDSEA_ANALYSISFORECAST_PHY_006_013/cmems_mod_med_phy-cur_anfc_4.2km-2D_PT1H-m_202611','MEDSEA_ANALYSISFORECAST_PHY_006_013/cmems_mod_med_phy-tem_anfc_4.2km-2D_PT1H-m_202511']:
+              r=requests.get(root+dataset,params={'request':'GetCapabilities','service':'WMTS'},timeout=45)
+              print(dataset,r.status_code,len(r.content),r.headers.get('access-control-allow-origin'))
+              r.raise_for_status()
+              tree=ET.fromstring(r.content)
+              for layer in tree.findall('.//{*}Layer'):
+                  print('layer',layer.findtext('{*}Identifier'),layer.findtext('{*}Title'))
+                  for dim in layer.findall('{*}Dimension'):
+                      print('dimension',dim.findtext('{*}Identifier'),dim.findtext('{*}Default'),[v.text for v in dim.findall('{*}Value')][:3])
+          PY
