@@ -43,8 +43,8 @@ window.createMarineMotion=function(map,notice){
    const r=await fetch(p.base+file);if(!r.ok)throw Error('Frame unavailable');const bytes=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
    const n=g.nx*g.ny,index=g.fields.indexOf(group);if(index<0||bytes.byteLength!==n*4*g.fields.length)throw Error('Invalid vector frame');
    if(token!==generation)return;grid={...g,kind,u:new Int16Array(bytes,index*n*4,n),v:new Int16Array(bytes,index*n*4+n*2,n)};resize();
-   notice.textContent=kind==='current'?'Correnti: velocità modellistica, movimento accelerato':'Onde: direzione modellistica, velocità di gruppo stimata in acque profonde';raf=requestAnimationFrame(draw);
-  }catch(e){if(token===generation)notice.textContent='Movimento non disponibile per questa ora';console.warn(e);}
+   notice.textContent=kind==='current'?'Correnti: velocità modellistica, movimento accelerato':(g.source||'Copernicus')+' · Onde: direzione modellistica, velocità di gruppo stimata in acque profonde';raf=requestAnimationFrame(draw);
+  }catch(e){if(token===generation)notice.textContent=kind==='current'?'Vettori delle correnti non ancora disponibili':group!=='wave'?'Vettori specifici di mare vivo/lungo non ancora disponibili':'Movimento WW3 non disponibile per questa ora';console.warn(e);}
  }
  map.on('resize',resize);return {start,stop};
 };
