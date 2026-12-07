@@ -6,7 +6,7 @@ try {
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1});
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:8000/',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>document.querySelector('#status').textContent!=='Caricamento della cartografia…',{timeout:60000});
+  await page.waitForFunction(()=>document.querySelector('#status').textContent!=='Caricamento della cartografia…',null,{timeout:60000});
   for(const [model,layer] of [['ECMWF IFS','Pressione'],['AROME HD','Temperature'],['ICON-2I','Pressione'],['Radar-DPC','TEMP']]){
    if(width<=600){
     await page.locator('#mobile-model').selectOption(model);
@@ -31,10 +31,22 @@ try {
   }
   const marine=page.locator(width<=600?'#mobile-controls .marine-link':'.toolbar .marine-link');
   await marine.click();
-  await page.waitForURL('**/marine/');
-  await page.waitForFunction(()=>document.querySelector('#time')&&!document.querySelector('#time').disabled,{timeout:60000});
+  await page.waitForURL(u=>u.pathname.endsWith('/marine/'));
+  await page.waitForFunction(()=>document.querySelector('#time')&&!document.querySelector('#time').disabled,null,{timeout:60000});
   await page.locator('a.back').click();
-  await page.waitForURL('**/');
+  await page.waitForURL(u=>u.pathname==='/');
+  await page.locator('#language-toggle').click();
+  await page.waitForURL(u=>u.searchParams.get('lang')==='en');
+  await page.waitForFunction(()=>document.documentElement.lang==='en'&&document.querySelector('#layer option[value="Pressione"]')?.textContent==='Pressure');
+  await page.locator(width<=600?'#mobile-controls .marine-link':'.toolbar .marine-link').click();
+  await page.waitForURL(u=>u.pathname.endsWith('/marine/')&&u.searchParams.get('lang')==='en');
+  await page.waitForFunction(()=>document.querySelector('#layer option')?.textContent==='Significant wave height');
+  await page.locator('#language-toggle').click();
+  await page.waitForURL(u=>u.searchParams.get('lang')==='it');
+  await page.waitForFunction(()=>document.querySelector('#layer option')?.textContent==='Altezza significativa onde');
+  await page.locator('a.back').click();
+  await page.waitForURL(u=>u.pathname==='/'&&u.searchParams.get('lang')==='it');
+  console.log('LANGUAGE PASS',width);
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
   if(overflow)errors.push('Horizontal overflow '+width);
   await page.close();
