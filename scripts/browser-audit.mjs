@@ -29,6 +29,7 @@ try {
    if(/non disponibili|errore|non ancora|caricamento/i.test(status))errors.push(width+' '+model+' '+status);
    await page.screenshot({path:'test-results/'+width+'-'+model.replaceAll(' ','-')+'.png'});
   }
+  if(width<=600){const overlap=await page.evaluate(()=>{const a=document.querySelector('#mobile-controls .marine-link').getBoundingClientRect(),b=document.querySelector('#utility').getBoundingClientRect();return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;});if(overlap)errors.push('Marine link overlaps utility buttons');}
   const marine=page.locator(width<=600?'#mobile-controls .marine-link':'.toolbar .marine-link');
   await marine.click();
   await page.waitForURL(u=>u.pathname.endsWith('/marine/'));
