@@ -3,6 +3,7 @@ import json, tempfile, os, gzip
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import requests
+from arome_transport import open_grib
 import numpy as np
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 ROOT="https://files.data.gouv.fr/meteofrance-pnt/pnt"
@@ -38,7 +39,7 @@ def decode(path):
 def fetch(session,run,step,path):
     stamp=run.strftime("%Y-%m-%dT%H:00:00Z")
     url=f"{ROOT}/{stamp}/arome/001/SP1/arome__001__SP1__{step:02d}H__{stamp}.grib2"
-    with session.get(url,stream=True,timeout=(15,45)) as response:
+    with open_grib(session,url,stream=True,timeout=(15,45)) as response:
         if response.status_code==404:return False
         response.raise_for_status()
         with path.open("wb") as target:
