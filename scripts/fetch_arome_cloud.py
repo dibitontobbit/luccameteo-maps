@@ -3,6 +3,7 @@ import gzip, json, os, tempfile
 from pathlib import Path
 from datetime import datetime, timedelta
 import requests
+from arome_transport import open_grib
 import numpy as np
 from eccodes import codes_grib_new_from_file, codes_get, codes_get_array, codes_release
 
@@ -59,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp,requests.Session() as session:
     # SP2 inventory shows no cloud fields at step zero.
     for step in range(1,52):
         url=f"{ROOT}/{stamp}/arome/001/SP2/arome__001__SP2__{step:02d}H__{stamp}.grib2"
-        with session.get(url,stream=True,timeout=(15,90)) as response:
+        with open_grib(session,url,stream=True,timeout=(15,90)) as response:
             response.raise_for_status()
             with source.open("wb") as target:
                 for chunk in response.iter_content(1024*1024):target.write(chunk)
