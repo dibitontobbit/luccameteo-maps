@@ -1,0 +1,79 @@
+name: LuccaMeteo Watchdog
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/watchdog.yml'
+  schedule:
+    - cron: '53 * * * *'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: luccameteo-watchdog
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check published data and recover overdue workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request, urllib.error
+          from datetime import datetime, timezone, timedelta
+          repo=os.environ["GITHUB_REPOSITORY"]
+          now=datetime.now(timezone.utc)
+          api="https://api.github.com/repos/"+repo
+          raw="https://raw.githubusercontent.com/"+repo+"/"
+          def get(url,auth=False):
+              headers={"User-Agent":"LuccaMeteo-Watchdog"}
+              if auth:headers["Authorization"]="Bearer "+os.environ["GH_TOKEN"]
+              with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=25) as r:
+                  return json.load(r)
+          def date(s):return datetime.fromisoformat(s.replace("Z","+00:00"))
+          def read(branch,path):
+              return get(raw+branch+"/"+path+"?slot="+str(int(now.timestamp()/60)))
+          specs=[("AROME","arome-live","arome-live.yml",6),("ECMWF","ecmwf-live","ecmwf-live.yml",15),("ICON-2I","icon-live","icon-live.yml",15),("Radar DPC","radar-live","radar-live.yml",2),("WW3","marine-vectors-live","marine-vectors.yml",30)]
+          rows=[];errors=[]
+          for name,branch,workflow,limit in specs:
+              try:
+                  p=read(branch,"latest.json")
+                  if name=="WW3":
+                      m=read(p["commit"],"marine-vectors/manifest.json")["wave"]
+                      stamp=datetime.strptime(m["run"],"%Y%m%d%H").replace(tzinfo=timezone.utc)
+                      if max(map(date,m["frames"]))<=now:stamp=min(stamp,now-timedelta(hours=limit+1))
+                  elif name=="Radar DPC":
+                      m=read(p["commit"],"data/radar/manifest.json")
+                      stamp=min(date(v["time"]) for v in m["products"].values())
+                  else:stamp=date(p["run"])
+                  age=(now-stamp).total_seconds()/3600
+                  if age< -1:raise ValueError("Future emission timestamp")
+                  if age<=limit:
+                      rows.append(f"| {name} | {age:.1f} h | Fresh |")
+                      continue
+                  runs=get(api+"/actions/workflows/"+workflow+"/runs?per_page=10&branch=main",True)["workflow_runs"]
+                  active=any(x["status"] in ("queued","in_progress","waiting","pending","requested") for x in runs)
+                  recent=any((now-date(x["created_at"])).total_seconds()<5400 for x in runs)
+                  if active:action="Acquisition already active"
+                  elif recent:action="Recent attempt; cooldown"
+                  else:
+                      req=urllib.request.Request(api+"/actions/workflows/"+workflow+"/dispatches",data=json.dumps({"ref":"main"}).encode(),headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Content-Type":"application/json","User-Agent":"LuccaMeteo-Watchdog"},method="POST")
+                      with urllib.request.urlopen(req,timeout=25) as res:
+                          if res.status!=204:raise RuntimeError("Dispatch status "+str(res.status))
+                      action="Recovery dispatched"
+                  rows.append(f"| {name} | {age:.1f} h | Stale: {action} |")
+                  print("::warning::"+name+" stale "+str(round(age,1))+" h; "+action)
+              except Exception as e:
+                  errors.append(name+": "+str(e))
+                  rows.append(f"| {name} | unknown | Check failed |")
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              f.write("## Actual data freshness (UTC)\n\n| Model | Age | Result |\n|---|---:|---|\n"+"\n".join(rows)+"\n")
+              for e in errors:f.write("\n- "+e+"\n")
+              f.write("\nCopernicus WMTS is served directly; no local acquisition to restart. Current vectors are not yet implemented.\n")
+          print("\n".join(rows))
+          if errors:raise SystemExit("; ".join(errors))
+          PY
