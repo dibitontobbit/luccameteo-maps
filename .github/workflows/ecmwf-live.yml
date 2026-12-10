@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - '.github/workflows/ecmwf-live.yml'
+      - 'scripts/ecmwf_preflight.py'
+      - 'scripts/fetch_gust.py'
   schedule:
     - cron: '29 * * * *'
 permissions:
@@ -37,10 +39,12 @@ jobs:
           set -e
           for p in forecast atmosphere thermal gust wind rain; do python -u "scripts/fetch_$p.py"; done
           python - <<'PY'
-          import json
+          import json,os
           from pathlib import Path
           data=[json.loads(Path("data/"+p+".json").read_text()) for p in ("forecast","atmosphere","thermal","gust")]
-          assert len({d["run"] for d in data})==1, "Forecast runs differ"
+          assert all(d["run"]==os.environ["ECMWF_SELECTED_RUN"] for d in data), "Forecast runs differ from selected emission"
+          for p in ("wind","rain"):
+              assert json.loads(Path("data/"+p+".json").read_text())["run"]==os.environ["ECMWF_SELECTED_RUN"], "Legacy field run mismatch"
           assert all(len(d["frames"])==41 and d["frames"][-1]["step"]==120 for d in data)
           assert all(d[k]==data[0][k] for d in data for k in ("nx","ny","west","north","dx","dy")), "Grids differ"
           print("ECMWF coherent",data[0]["run"],flush=True)
