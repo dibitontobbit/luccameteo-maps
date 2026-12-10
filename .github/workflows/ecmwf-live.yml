@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/ecmwf-live.yml'
   schedule:
-    - cron: '15 8,20 * * *'
+    - cron: '29 * * * *'
 permissions:
   contents: write
 concurrency:
@@ -23,8 +23,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install ecmwf-opendata eccodes numpy
+      - run: pip install requests
+      - name: Check for newer IFS emission
+        id: preflight
+        run: python scripts/ecmwf_preflight.py
+      - if: steps.preflight.outputs.needed == 'true'
+        run: pip install ecmwf-opendata eccodes numpy
       - name: Acquire and validate
+        if: steps.preflight.outputs.needed == 'true'
+        env:
+          ECMWF_SELECTED_RUN: ${{ steps.preflight.outputs.run }}
         run: |
           set -e
           for p in forecast atmosphere thermal gust wind rain; do python -u "scripts/fetch_$p.py"; done
@@ -38,6 +46,7 @@ jobs:
           print("ECMWF coherent",data[0]["run"],flush=True)
           PY
       - name: Publish isolated snapshot only after validation
+        if: steps.preflight.outputs.needed == 'true'
         shell: bash
         run: |
           set -euo pipefail
