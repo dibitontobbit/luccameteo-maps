@@ -35,8 +35,9 @@ def convert(path, wanted):
     return fields,coords
 with tempfile.TemporaryDirectory() as tmp:
     path=Path(tmp)/"forecast.grib2"
-    for lag in (0,12,24):
-        run=base-timedelta(hours=lag)
+    selected=os.environ.get('ECMWF_SELECTED_RUN')
+    candidates=[datetime.fromisoformat(selected)] if selected else [base-timedelta(hours=lag) for lag in (0,12,24)]
+    for run in candidates:
         if old.get("run")==run.isoformat():
             print("Forecast already current",flush=True)
             raise SystemExit(0)
