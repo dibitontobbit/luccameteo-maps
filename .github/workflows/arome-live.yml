@@ -5,9 +5,7 @@ on:
     paths:
       - '.github/workflows/arome-live.yml'
   schedule:
-    - cron: '25 5,11,17,23 * * *'
-    # Recovery attempts after each primary slot; same-run publication remains blocked.
-    - cron: '47 7,13,19,1 * * *'
+    - cron: '23 * * * *'
 permissions:
   contents: write
 concurrency:
@@ -26,31 +24,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests
-      - name: Probe both public distribution endpoints
-        run: |
-          python - <<'PY'
-          import requests
-          from datetime import datetime, timezone, timedelta
-          base=datetime.now(timezone.utc)
-          base=base.replace(hour=base.hour//3*3,minute=0,second=0,microsecond=0)
-          for lag in (3,6,9,12):
-              stamp=(base-timedelta(hours=lag)).strftime("%Y-%m-%dT%H:00:00Z")
-              for host in ("https://files.data.gouv.fr/meteofrance-pnt/pnt","https://meteofrance-pnt.s3.rbx.io.cloud.ovh.net/pnt"):
-                  for step in (0,51):
-                      url=f"{host}/{stamp}/arome/001/SP1/arome__001__SP1__{step:02d}H__{stamp}.grib2"
-                      try:
-                          with requests.get(url,headers={"Range":"bytes=0-15"},stream=True,timeout=12) as res:
-                              print("PROBE",stamp,step,host,res.status_code,flush=True)
-                      except requests.RequestException as e:
-                          print("PROBE ERROR",host,type(e).__name__,flush=True)
-          PY
-      - name: Check for newer candidate before downloading
+      - name: Check actual availability of newer complete AROME packages
         id: preflight
-        run: python scripts/check_new_run.py arome
+        run: python scripts/arome_preflight.py
       - if: steps.preflight.outputs.needed == 'true'
         run: pip install eccodes numpy
       - name: Acquire and validate one coherent forecast
         if: steps.preflight.outputs.needed == 'true'
+        env:
+          AROME_SELECTED_RUN: ${{ steps.preflight.outputs.run }}
         run: |
           set -e
           python -u scripts/fetch_arome_surface.py
@@ -113,3 +95,4 @@ jobs:
           git fetch "$stage" HEAD:refs/arome-publication/candidate
           git push --force-with-lease="refs/heads/$branch:$old" origin "refs/arome-publication/candidate:refs/heads/$branch"
           echo "Published snapshot $snapshot"
+          echo "Published AROME emission $(cat "$stage/latest.json")" >> "$GITHUB_STEP_SUMMARY"
