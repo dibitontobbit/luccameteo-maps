@@ -49,8 +49,9 @@ now=datetime.now(timezone.utc)
 base=now.replace(hour=now.hour//3*3,minute=0,second=0,microsecond=0)
 with tempfile.TemporaryDirectory() as tmp, requests.Session() as session:
     path=Path(tmp)/"source.grib2"
-    for lag in (3,6,9,12):
-        run=base-timedelta(hours=lag)
+    selected=os.environ.get('AROME_SELECTED_RUN')
+    candidates=[datetime.fromisoformat(selected)] if selected else [base-timedelta(hours=lag) for lag in (3,6,9,12)]
+    for run in candidates:
         print("Trying",run.isoformat(),flush=True)
         if not fetch(session,run,0,path):continue
         # Full hourly horizon; publish only a complete run.
