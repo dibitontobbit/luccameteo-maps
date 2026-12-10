@@ -6,7 +6,7 @@ on:
       - '.github/workflows/marine-vectors.yml'
       - 'marine/fetch_vectors.py'
   schedule:
-    - cron: '38 5,13,21 * * *'
+    - cron: '43 */2 * * *'
 permissions:
   contents: write
 concurrency:
@@ -21,9 +21,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install requests netCDF4 numpy matplotlib
-      - run: python -u marine/fetch_vectors.py
+      - run: pip install requests
+      - name: Check for new WW3 emission
+        id: preflight
+        run: |
+          python - <<'PY'
+          import requests,re,os
+          root="https://meteohub.agenziaitaliameteo.it/nwp/ww3/"
+          r=requests.get(root,timeout=30);r.raise_for_status()
+          runs=sorted(set(re.findall(r'href=["\'](\d{10})/',r.text)))
+          assert runs,"No WW3 directory inventory"
+          p=requests.get("https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/marine-vectors-live/ latest.json".replace(" ",""),timeout=20);p.raise_for_status()
+          m=requests.get("https://raw.githubusercontent.com/dibitontobbit/luccameteo-maps/"+p.json()["commit"]+"/marine-vectors/manifest.json",timeout=20);m.raise_for_status()
+          last=m.json()["wave"]["run"]
+          needed=runs[-1]>last
+          print("WW3 candidate",runs[-1],"previous",last,"needed",needed)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write("needed="+str(needed).lower()+"\n")
+          PY
+      - if: steps.preflight.outputs.needed == 'true'
+        run: pip install netCDF4 numpy matplotlib
+      - if: steps.preflight.outputs.needed == 'true'
+        run: python -u marine/fetch_vectors.py
       - name: Publish isolated latest vector snapshot
+        if: steps.preflight.outputs.needed == 'true'
         run: |
           set -euo pipefail
           branch=marine-vectors-live
