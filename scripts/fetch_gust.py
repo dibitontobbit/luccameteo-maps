@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 # Probe final step before requesting the full run.
                 client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=72,param=["10fg"],target=str(path))
                 path.unlink(missing_ok=True)
-                client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=steps[1:],param=["10fg"],target=str(path))
+                client.retrieve(date=run.strftime("%Y%m%d"),time=run.hour,stream="oper",type="fc",step=[s for s in steps if 0<s<=72],param=["10fg"],target=str(path))
                 fields,coords=convert(path,("10fg",))
                 x,y=coords
                 frames=[]
@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         item["gust_interval_start"]=(run+timedelta(hours=start)).isoformat()
                     elif step: print(f"Gust unavailable at +{step}h",flush=True)
                     frames.append(item)
-                if not any("gust" in item for item in frames): raise ValueError("No gust data")
+                if not all("gust" in item for item in frames if 0<item["step"]<=72): raise ValueError("Incomplete gust data through 72h")
                 data=dict(schema=1,source="ECMWF IFS Open Data",license="CC BY 4.0",run=run.isoformat(),west=float(x[0]),north=float(y[0]),dx=float(x[1]-x[0]),dy=float(y[0]-y[1]),nx=len(x),ny=len(y),frames=frames)
                 out.parent.mkdir(exist_ok=True)
                 temp=out.with_suffix(".tmp");temp.write_text(json.dumps(data,separators=(",",":"),allow_nan=False));os.replace(temp,out)
