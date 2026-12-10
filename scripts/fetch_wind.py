@@ -16,8 +16,9 @@ with tempfile.TemporaryDirectory() as tmp:
     found = False
     previous = Path("data/wind.json")
     old = json.loads(previous.read_text()) if previous.exists() else {}
-    for lag in (6,12,18,24):
-        run = base-timedelta(hours=lag)
+    selected=os.environ.get('ECMWF_SELECTED_RUN')
+    candidates=[datetime.fromisoformat(selected)] if selected else [base-timedelta(hours=lag) for lag in (6,12,18,24)]
+    for run in candidates:
         step = int((now-run).total_seconds()//10800)*3
         stream = "oper" if run.hour in (0,12) else "scda"
         if old.get("run")==run.isoformat() and old.get("step")==step:
