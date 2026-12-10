@@ -7,6 +7,7 @@ on:
       - 'scripts/fetch_radar.py'
   schedule:
     - cron: '17 * * * *'
+    # Hourly cadence preserved; manual recovery available via workflow_dispatch.
 permissions:
   contents: write
 concurrency:
@@ -84,3 +85,4 @@ jobs:
           git fetch "$stage" HEAD:refs/radar-publication/candidate
           git push --force-with-lease="refs/heads/$branch:$old" origin "refs/radar-publication/candidate:refs/heads/$branch"
           echo "Published snapshot $snapshot"
+          echo "Published radar snapshot $(cat "$stage/latest.json")" >> "$GITHUB_STEP_SUMMARY"
